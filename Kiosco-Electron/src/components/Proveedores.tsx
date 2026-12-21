@@ -326,7 +326,10 @@ export default function Proveedores() {
                                                 {product.es_por_kilo ? parseFloat((product.stock || 0).toFixed(3)) : (product.stock || 0)} {product.es_por_kilo ? 'kg' : 'u'}
                                             </td>
                                             <td style={{ textAlign: 'right', fontWeight: 700 }}>${(product.precio_costo || 0).toLocaleString()}</td>
-                                            <td style={{ textAlign: 'right', fontWeight: 700, color: 'var(--primary-light)' }}>${product.precio.toLocaleString()}</td>
+                                            <td style={{ textAlign: 'right', fontWeight: 700, color: 'var(--primary-light)' }}>
+                                                ${(product.es_por_kilo ? (product.precio_por_kilo || product.precio || 0) : (product.precio || 0)).toLocaleString()}
+                                                {product.es_por_kilo ? <span style={{ fontSize: '0.7rem', opacity: 0.7 }}>/kg</span> : ''}
+                                            </td>
                                         </tr>
                                     ))}
                                 </tbody>

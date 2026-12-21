@@ -138,15 +138,23 @@ export default function Reportes() {
     const handleClearHistory = async () => {
         const result = await MySwal.fire({
             title: '¿Vaciar el historial de cierres?',
-            text: "Se borrarán todos los cierres de caja cerrados y sus ventas asociadas. Esta acción no se puede deshacer.",
+            html: `<p style="margin-bottom:10px">Se borrarán todos los cierres de caja cerrados, sus ventas y estadísticas asociadas. Esta acción <strong>no se puede deshacer</strong>.</p>
+                   <p style="margin:0;font-size:0.85rem;opacity:0.8">Para confirmar, escribí <strong>BORRAR</strong> abajo:</p>`,
             icon: 'warning',
+            input: 'text',
+            inputPlaceholder: 'Escribí BORRAR',
             showCancelButton: true,
             confirmButtonColor: '#c44d4d',
             cancelButtonColor: '#3a3f3c',
             confirmButtonText: 'Sí, borrar historial',
             cancelButtonText: 'Cancelar',
             background: 'var(--bg-card)',
-            color: 'var(--text-primary)'
+            color: 'var(--text-primary)',
+            inputValidator: (value) => {
+                if ((value || '').trim().toUpperCase() !== 'BORRAR') {
+                    return 'Debés escribir BORRAR exactamente para confirmar.';
+                }
+            }
         });
 
         if (result.isConfirmed) {
@@ -703,7 +711,9 @@ export default function Reportes() {
                                                 ? 'var(--success-light)'
                                                 : metodoUpper === 'OTROS'
                                                     ? 'var(--accent)'
-                                                    : 'var(--warning)';
+                                                    : metodoUpper === 'MIXTO'
+                                                        ? 'var(--primary-light)'
+                                                        : 'var(--warning)';
 
                                             return (
                                                 <div
@@ -742,6 +752,15 @@ export default function Reportes() {
                                                             }}>
                                                                 {v.metodo_pago}
                                                             </span>
+                                                            {metodoUpper === 'MIXTO' && (
+                                                                <span style={{ fontSize: '0.76rem', color: 'var(--text-secondary)' }}>
+                                                                    {[
+                                                                        (v.monto_efectivo || 0) > 0 ? `Ef: ${fmtMoney(v.monto_efectivo!)}` : null,
+                                                                        (v.monto_otros || 0) > 0 ? `Otros: ${fmtMoney(v.monto_otros!)}` : null,
+                                                                        (v.monto_fiado || 0) > 0 ? `Fiado: ${fmtMoney(v.monto_fiado!)}` : null,
+                                                                    ].filter(Boolean).join(' · ')}
+                                                                </span>
+                                                            )}
                                                             {v.cliente_nombre && (
                                                                 <span style={{ fontSize: '0.82rem', color: 'var(--warning)' }}>
                                                                     Cliente: <strong>{v.cliente_nombre}</strong>

@@ -94,7 +94,7 @@ export default function Caja({ session, onSessionChange }: CajaProps) {
 
     const handleOpen = async (e: React.FormEvent) => {
         e.preventDefault();
-        const rawStr = montoInicial.toString().trim().replace(/\$/g, '').replace(/\./g, '').replace(',', '.');
+        const rawStr = montoInicial.toString().trim().replace(/\$/g, '').replace(',', '.');
         const mi = parseFloat(rawStr);
         if (!montoInicial.trim() || isNaN(mi) || mi < 0) {
             MySwal.fire('Atención', 'Ingresa un monto inicial válido.', 'warning');
@@ -130,8 +130,8 @@ export default function Caja({ session, onSessionChange }: CajaProps) {
     const handleClose = async (e: React.FormEvent) => {
         e.preventDefault();
         if (!session) return;
-        const ef = parseFloat(montoEfectivo.replace(/\./g, '').replace(',', '.'));
-        const ot = parseFloat(montoOtros.replace(/\./g, '').replace(',', '.'));
+        const ef = parseFloat(montoEfectivo.trim().replace(',', '.'));
+        const ot = parseFloat(montoOtros.trim().replace(',', '.'));
         if (!montoEfectivo.trim() || isNaN(ef) || !montoOtros.trim() || isNaN(ot)) {
             MySwal.fire('Atención', 'Ingresa los montos finales.', 'warning');
             return;
@@ -230,7 +230,7 @@ export default function Caja({ session, onSessionChange }: CajaProps) {
                                 <label style={{ display: 'block', marginBottom: '5px', color: 'var(--text-secondary)' }}>Monto Inicial ($)</label>
                                 <input
                                     type="number"
-                                    step="1"
+                                    step="0.01"
                                     min="0"
                                     required
                                     value={montoInicial}
@@ -282,7 +282,7 @@ export default function Caja({ session, onSessionChange }: CajaProps) {
                                     <label style={{ display: 'block', marginBottom: '5px', color: 'var(--text-secondary)' }}>Efectivo en Caja al cierre ($)</label>
                                     <input 
                                         type="number" 
-                                        step="1" 
+                                        step="0.01" 
                                         required 
                                         value={montoEfectivo} 
                                         onChange={e => setMontoEfectivo(e.target.value)}
@@ -308,7 +308,7 @@ export default function Caja({ session, onSessionChange }: CajaProps) {
                                     </div>
                                     <input 
                                         type="number" 
-                                        step="1" 
+                                        step="0.01" 
                                         required 
                                         value={montoOtros} 
                                         onChange={e => setMontoOtros(e.target.value)}

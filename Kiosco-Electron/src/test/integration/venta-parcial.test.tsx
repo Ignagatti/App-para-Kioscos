@@ -82,7 +82,7 @@ describe('Ventas — partial-payment API flow', () => {
         vi.useRealTimers();
     });
 
-    it('calls createSale + addClientDebt + addMovimiento on partial EFECTIVO payment', async () => {
+    it('calls createSale atomically with clientId and montoFiado on partial EFECTIVO payment', async () => {
         vi.useFakeTimers({ shouldAdvanceTime: true });
 
         render(<Ventas session={session} />);
@@ -115,24 +115,19 @@ describe('Ventas — partial-payment API flow', () => {
         fireEvent.click(efectivoBtns[0]);
 
         // Ventas calls MySwal.fire asking for abono amount; mock returns '600'
-        // → total $1000, abono $600, deuda $400
+        // → total $1000, abono $600, deuda $400 recorded atomically in createSale
         await waitFor(() => {
             expect(window.api.db.createSale).toHaveBeenCalledWith(
-                expect.objectContaining({ total: 1000, paymentMethod: 'EFECTIVO', clientId: null }),
-            );
-            expect(window.api.db.addClientDebt).toHaveBeenCalledWith({
-                clientId: client.id,
-                amount: 400,
-            });
-            expect(window.api.db.addMovimiento).toHaveBeenCalledWith(
                 expect.objectContaining({
-                    tipo: 'SALIDA',
-                    categoria: 'Fiado Parcial',
-                    monto: 400,
-                    sesionId: session.id,
+                    total: 1000,
+                    paymentMethod: 'EFECTIVO',
+                    clientId: client.id,
+                    montoFiado: 400,
                 }),
             );
         });
+        expect(window.api.db.addClientDebt).not.toHaveBeenCalled();
+        expect(window.api.db.addMovimiento).not.toHaveBeenCalled();
     });
 
     it('calls createSale with FIADO and selectedClient when abono is 0', async () => {

@@ -57,9 +57,12 @@ export function initDb() {
             id INTEGER PRIMARY KEY AUTOINCREMENT,
             total REAL NOT NULL,
             cantidad_items INTEGER NOT NULL,
-            metodo_pago TEXT NOT NULL, -- EFECTIVO, OTROS, FIADO
+            metodo_pago TEXT NOT NULL, -- EFECTIVO, OTROS, FIADO, MIXTO
             sesion_id INTEGER NOT NULL,
             cliente_id INTEGER DEFAULT NULL,
+            monto_efectivo REAL DEFAULT NULL,
+            monto_otros REAL DEFAULT NULL,
+            monto_fiado REAL DEFAULT 0,
             fecha DATETIME DEFAULT CURRENT_TIMESTAMP,
             FOREIGN KEY (sesion_id) REFERENCES sesiones_caja(id)
         );
@@ -68,6 +71,7 @@ export function initDb() {
         CREATE TABLE IF NOT EXISTS venta_detalles (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
             venta_id INTEGER NOT NULL,
+            producto_id INTEGER DEFAULT NULL,
             nombre TEXT NOT NULL,
             precio REAL NOT NULL,
             costo_unitario REAL DEFAULT 0,
@@ -138,6 +142,11 @@ export function initDb() {
     try { db.exec("ALTER TABLE productos ADD COLUMN imagen_url TEXT"); } catch (e) { /* Ya existe */ }
     try { db.exec("ALTER TABLE productos ADD COLUMN descripcion TEXT"); } catch (e) { /* Ya existe */ }
     try { db.exec("ALTER TABLE productos ADD COLUMN fuente_datos TEXT"); } catch (e) { /* Ya existe */ }
+    try { db.exec("ALTER TABLE ventas ADD COLUMN monto_efectivo REAL DEFAULT NULL"); } catch (e) { /* Ya existe */ }
+    try { db.exec("ALTER TABLE ventas ADD COLUMN monto_otros REAL DEFAULT NULL"); } catch (e) { /* Ya existe */ }
+    try { db.exec("ALTER TABLE ventas ADD COLUMN monto_fiado REAL DEFAULT 0"); } catch (e) { /* Ya existe */ }
+    try { db.exec("ALTER TABLE venta_detalles ADD COLUMN producto_id INTEGER DEFAULT NULL"); } catch (e) { /* Ya existe */ }
+    try { db.exec("CREATE INDEX IF NOT EXISTS idx_vd_producto ON venta_detalles(producto_id)"); } catch (e) { /* Ya existe */ }
 
     console.log("Base de Datos v2 Inicializada en:", dbPath);
 }
@@ -252,8 +261,24 @@ export const dbService = {
             const s = db.prepare("SELECT monto_inicial FROM sesiones_caja WHERE id = ?").get(sid) as any;
             if (!s) return { efectivo: 0, otros: 0 };
             
-            const v_ef = db.prepare("SELECT SUM(total) as t FROM ventas WHERE sesion_id = ? AND UPPER(metodo_pago) = 'EFECTIVO'").get(sid) as any;
-            const v_ot = db.prepare("SELECT SUM(total) as t FROM ventas WHERE sesion_id = ? AND UPPER(metodo_pago) = 'OTROS'").get(sid) as any;
+            const v_ef = db.prepare(`
+                SELECT SUM(
+                    CASE
+                        WHEN monto_efectivo IS NOT NULL THEN monto_efectivo
+                        WHEN UPPER(metodo_pago) = 'EFECTIVO' THEN total - COALESCE(monto_fiado, 0)
+                        ELSE 0
+                    END
+                ) as t FROM ventas WHERE sesion_id = ?
+            `).get(sid) as any;
+            const v_ot = db.prepare(`
+                SELECT SUM(
+                    CASE
+                        WHEN monto_otros IS NOT NULL THEN monto_otros
+                        WHEN UPPER(metodo_pago) = 'OTROS' THEN total - COALESCE(monto_fiado, 0)
+                        ELSE 0
+                    END
+                ) as t FROM ventas WHERE sesion_id = ?
+            `).get(sid) as any;
             
             // Usamos una subconsulta o COALESCE para manejar la posible ausencia de la columna en versiones viejas de la DB antes del reinicio
             let ef_mov_val = 0;
@@ -291,17 +316,63 @@ export const dbService = {
     getSaleDetails: (vid: number) => db.prepare("SELECT * FROM venta_detalles WHERE venta_id = ?").all(vid),
 
     // ── Ventas ──
-    createSale: (total: number, itemsCount: number, method: string, sid: number, cid: number | null, items: any[]) => {
+    createSale: (
+        total: number,
+        itemsCount: number,
+        method: string,
+        sid: number,
+        cid: number | null,
+        items: any[],
+        montoFiado: number = 0,
+        pagos?: { efectivo?: number; otros?: number; fiado?: number }
+    ) => {
         const txn = db.transaction(() => {
-            const res = db.prepare("INSERT INTO ventas (total, cantidad_items, metodo_pago, sesion_id, cliente_id, fecha) VALUES (?,?,?,?,?,datetime('now','-3 hours'))").run(total, itemsCount, method, sid, cid);
+            const sesionAbierta = db.prepare("SELECT id FROM sesiones_caja WHERE id = ? AND estado = 'ABIERTA'").get(sid);
+            if (!sesionAbierta) {
+                throw new Error('La sesión de caja no está abierta.');
+            }
+            const methodUpper = (method || '').toUpperCase();
+            let efVal = 0;
+            let otVal = 0;
+            let fiadoVal = 0;
+            let finalMethod = methodUpper || 'EFECTIVO';
+
+            if (pagos) {
+                efVal = Math.max(0, Math.round((pagos.efectivo || 0) * 100) / 100);
+                otVal = Math.max(0, Math.round((pagos.otros || 0) * 100) / 100);
+                fiadoVal = Math.max(0, Math.round((pagos.fiado || 0) * 100) / 100);
+                const activeCount = [efVal > 0, otVal > 0, fiadoVal > 0].filter(Boolean).length;
+                if (activeCount > 1) {
+                    finalMethod = 'MIXTO';
+                } else if (efVal > 0) {
+                    finalMethod = 'EFECTIVO';
+                } else if (otVal > 0) {
+                    finalMethod = 'OTROS';
+                } else if (fiadoVal > 0) {
+                    finalMethod = 'FIADO';
+                }
+            } else {
+                fiadoVal = methodUpper === 'FIADO' ? total : Math.max(0, Math.min(total, montoFiado || 0));
+                if (methodUpper === 'EFECTIVO') {
+                    efVal = Math.max(0, Math.round((total - fiadoVal) * 100) / 100);
+                } else if (methodUpper === 'OTROS') {
+                    otVal = Math.max(0, Math.round((total - fiadoVal) * 100) / 100);
+                }
+            }
+
+            const res = db.prepare("INSERT INTO ventas (total, cantidad_items, metodo_pago, sesion_id, cliente_id, monto_efectivo, monto_otros, monto_fiado, fecha) VALUES (?,?,?,?,?,?,?,?,datetime('now','-3 hours'))")
+                .run(total, itemsCount, finalMethod, sid, cid, efVal, otVal, fiadoVal);
             const vid = Number(res.lastInsertRowid);
-            const ins = db.prepare('INSERT INTO venta_detalles (venta_id, nombre, precio, costo_unitario, cantidad, subtotal) VALUES (?,?,?,?,?,?)');
+            const ins = db.prepare('INSERT INTO venta_detalles (venta_id, producto_id, nombre, precio, costo_unitario, cantidad, subtotal) VALUES (?,?,?,?,?,?,?)');
             const up = db.prepare('UPDATE productos SET stock = stock - ? WHERE id = ?');
             for (const i of items) {
-                ins.run(vid, i.nombre, i.precio, i.precio_costo || 0, i.cantidad, i.subtotal);
-                if (i.id > 0) up.run(i.cantidad, i.id);
+                const prodId = i.id && i.id > 0 ? i.id : null;
+                ins.run(vid, prodId, i.nombre, i.precio, i.precio_costo || 0, i.cantidad, i.subtotal);
+                if (prodId) up.run(i.cantidad, prodId);
             }
-            if (cid && method.toUpperCase() === 'FIADO') db.prepare('UPDATE clientes SET saldo = saldo + ? WHERE id = ?').run(total, cid);
+            if (cid && fiadoVal > 0) {
+                db.prepare('UPDATE clientes SET saldo = saldo + ? WHERE id = ?').run(fiadoVal, cid);
+            }
             return { ventaId: vid };
         });
         return txn();
@@ -313,16 +384,16 @@ export const dbService = {
         COALESCE((SELECT SUM(total) FROM ventas WHERE sesion_id = s.id), 0) as total_ventas,
         COALESCE((SELECT COUNT(*) FROM ventas WHERE sesion_id = s.id), 0) as cantidad_ventas,
         COALESCE((SELECT SUM(vd.cantidad) FROM venta_detalles vd JOIN ventas v ON vd.venta_id = v.id WHERE v.sesion_id = s.id), 0) as unidades_vendidas,
-        COALESCE((SELECT SUM(total) FROM ventas WHERE sesion_id = s.id AND UPPER(metodo_pago) = 'EFECTIVO'), 0) as ventas_efectivo,
-        COALESCE((SELECT SUM(total) FROM ventas WHERE sesion_id = s.id AND UPPER(metodo_pago) = 'OTROS'), 0) as ventas_otros,
-        COALESCE((SELECT SUM(total) FROM ventas WHERE sesion_id = s.id AND UPPER(metodo_pago) = 'FIADO'), 0) as ventas_fiado,
+        COALESCE((SELECT SUM(CASE WHEN monto_efectivo IS NOT NULL THEN monto_efectivo WHEN UPPER(metodo_pago) = 'EFECTIVO' THEN total - COALESCE(monto_fiado, 0) ELSE 0 END) FROM ventas WHERE sesion_id = s.id), 0) as ventas_efectivo,
+        COALESCE((SELECT SUM(CASE WHEN monto_otros IS NOT NULL THEN monto_otros WHEN UPPER(metodo_pago) = 'OTROS' THEN total - COALESCE(monto_fiado, 0) ELSE 0 END) FROM ventas WHERE sesion_id = s.id), 0) as ventas_otros,
+        COALESCE((SELECT SUM(CASE WHEN UPPER(metodo_pago) = 'FIADO' THEN total ELSE COALESCE(monto_fiado, 0) END) FROM ventas WHERE sesion_id = s.id), 0) as ventas_fiado,
         COALESCE((SELECT SUM(monto) FROM movimientos_caja WHERE sesion_id = s.id AND UPPER(tipo) = 'ENTRADA'), 0) as entradas_manuales,
-        COALESCE((SELECT SUM(monto) FROM movimientos_caja WHERE sesion_id = s.id AND UPPER(tipo) = 'SALIDA'), 0) as salidas_manuales,
+        COALESCE((SELECT SUM(monto) FROM movimientos_caja WHERE sesion_id = s.id AND UPPER(tipo) = 'SALIDA' AND categoria != 'Fiado Parcial'), 0) as salidas_manuales,
         COALESCE((SELECT SUM(monto) FROM movimientos_caja WHERE sesion_id = s.id AND UPPER(tipo) = 'ENTRADA' AND UPPER(COALESCE(metodo_pago, 'EFECTIVO')) = 'EFECTIVO'), 0) as entradas_efectivo,
         COALESCE((SELECT SUM(monto) FROM movimientos_caja WHERE sesion_id = s.id AND UPPER(tipo) = 'SALIDA' AND UPPER(COALESCE(metodo_pago, 'EFECTIVO')) = 'EFECTIVO'), 0) as salidas_efectivo,
         COALESCE((SELECT SUM(vd.costo_unitario * vd.cantidad) FROM venta_detalles vd JOIN ventas v ON vd.venta_id = v.id WHERE v.sesion_id = s.id), 0) as costo_total,
         COALESCE((SELECT SUM(vd.subtotal - (vd.costo_unitario * vd.cantidad)) FROM venta_detalles vd JOIN ventas v ON vd.venta_id = v.id WHERE v.sesion_id = s.id), 0) as ganancia,
-        (SELECT vd.nombre FROM venta_detalles vd JOIN ventas v ON vd.venta_id = v.id WHERE v.sesion_id = s.id GROUP BY vd.nombre ORDER BY SUM(vd.cantidad) DESC LIMIT 1) as top_producto
+        (SELECT COALESCE(p.nombre, vd.nombre) FROM venta_detalles vd JOIN ventas v ON vd.venta_id = v.id LEFT JOIN productos p ON p.id = vd.producto_id WHERE v.sesion_id = s.id GROUP BY COALESCE(CAST(vd.producto_id AS TEXT), LOWER(vd.nombre)) ORDER BY SUM(vd.cantidad) DESC LIMIT 1) as top_producto
         FROM sesiones_caja s
         ORDER BY CASE WHEN s.estado = 'ABIERTA' THEN 0 ELSE 1 END, COALESCE(s.fecha_cierre, s.fecha_apertura) DESC, s.id DESC
     `).all(),
@@ -330,9 +401,9 @@ export const dbService = {
     getSessionFullDetail: (sid: number) => {
         const productos = db.prepare(`
             SELECT
-                vd.nombre,
-                COALESCE((SELECT c.nombre FROM productos p LEFT JOIN categorias c ON p.categoria_id = c.id WHERE LOWER(p.nombre) = LOWER(vd.nombre) LIMIT 1), 'Varios') as categoria,
-                COALESCE((SELECT es_por_kilo FROM productos p WHERE LOWER(p.nombre) = LOWER(vd.nombre) LIMIT 1), 0) as es_por_kilo,
+                COALESCE(p.nombre, vd.nombre) as nombre,
+                COALESCE(c.nombre, (SELECT c2.nombre FROM productos p2 LEFT JOIN categorias c2 ON p2.categoria_id = c2.id WHERE LOWER(p2.nombre) = LOWER(vd.nombre) LIMIT 1), 'Varios') as categoria,
+                COALESCE(p.es_por_kilo, (SELECT es_por_kilo FROM productos p2 WHERE LOWER(p2.nombre) = LOWER(vd.nombre) LIMIT 1), 0) as es_por_kilo,
                 SUM(vd.cantidad) as cantidad_total,
                 AVG(vd.precio) as precio_unitario,
                 SUM(vd.subtotal) as subtotal_total,
@@ -340,8 +411,10 @@ export const dbService = {
                 SUM(vd.subtotal - (vd.costo_unitario * vd.cantidad)) as ganancia_total
             FROM venta_detalles vd
             JOIN ventas v ON vd.venta_id = v.id
+            LEFT JOIN productos p ON p.id = vd.producto_id
+            LEFT JOIN categorias c ON p.categoria_id = c.id
             WHERE v.sesion_id = ?
-            GROUP BY vd.nombre
+            GROUP BY COALESCE(CAST(vd.producto_id AS TEXT), LOWER(vd.nombre))
             ORDER BY subtotal_total DESC
         `).all(sid);
 
@@ -390,7 +463,7 @@ export const dbService = {
         });
         return txn();
     },
-    getClientSales: (id: number) => db.prepare("SELECT * FROM ventas WHERE cliente_id = ? AND UPPER(metodo_pago) = 'FIADO' ORDER BY fecha DESC").all(id),
+    getClientSales: (id: number) => db.prepare("SELECT * FROM ventas WHERE cliente_id = ? AND (UPPER(metodo_pago) = 'FIADO' OR COALESCE(monto_fiado, 0) > 0) ORDER BY fecha DESC").all(id),
     deleteClient: (id: number) => {
         const txn = db.transaction(() => {
             // Desvincular ventas del cliente antes de borrarlo
@@ -502,7 +575,10 @@ export const dbService = {
                 (SELECT COALESCE(SUM(vd.subtotal - vd.costo_unitario * vd.cantidad), 0)
                  FROM venta_detalles vd JOIN ventas v ON vd.venta_id = v.id
                  WHERE date(v.fecha) >= ${from}) as ganancia,
-                (SELECT COALESCE(SUM(monto), 0) FROM movimientos_caja WHERE UPPER(tipo) = 'SALIDA' AND date(fecha) >= ${from}) as gastos_salidas,
+                (SELECT COUNT(DISTINCT COALESCE(CAST(vd.producto_id AS TEXT), LOWER(vd.nombre)))
+                 FROM venta_detalles vd JOIN ventas v ON vd.venta_id = v.id
+                 WHERE date(v.fecha) >= ${from} AND COALESCE(vd.costo_unitario, 0) <= 0) as items_sin_costo,
+                (SELECT COALESCE(SUM(monto), 0) FROM movimientos_caja WHERE UPPER(tipo) = 'SALIDA' AND categoria != 'Fiado Parcial' AND date(fecha) >= ${from}) as gastos_salidas,
                 (SELECT COALESCE(SUM(monto), 0) FROM movimientos_caja WHERE UPPER(tipo) = 'ENTRADA' AND date(fecha) >= ${from}) as ingresos_extra,
                 MAX(1, (SELECT COUNT(DISTINCT date(fecha)) FROM ventas WHERE date(fecha) >= ${from})) as dias_activos,
                 (SELECT COALESCE(SUM(saldo), 0) FROM clientes WHERE saldo > 0) as deuda_clientes_total,
@@ -515,18 +591,19 @@ export const dbService = {
         const from = getPeriodStart(period);
         return db.prepare(`
             SELECT
-                vd.nombre,
+                COALESCE(p.nombre, vd.nombre) as nombre,
                 SUM(vd.cantidad) as cantidad_total,
                 SUM(vd.subtotal) as ingresos_total,
                 SUM(vd.costo_unitario * vd.cantidad) as costo_total,
                 SUM(vd.subtotal - vd.costo_unitario * vd.cantidad) as ganancia_total,
                 COUNT(DISTINCT vd.venta_id) as tickets_count,
-                COALESCE((SELECT es_por_kilo FROM productos WHERE LOWER(nombre) = LOWER(vd.nombre) LIMIT 1), 0) as es_por_kilo,
-                COALESCE((SELECT stock FROM productos WHERE LOWER(nombre) = LOWER(vd.nombre) LIMIT 1), 0) as stock_actual
+                COALESCE(p.es_por_kilo, (SELECT es_por_kilo FROM productos WHERE LOWER(nombre) = LOWER(vd.nombre) LIMIT 1), 0) as es_por_kilo,
+                COALESCE(p.stock, (SELECT stock FROM productos WHERE LOWER(nombre) = LOWER(vd.nombre) LIMIT 1), 0) as stock_actual
             FROM venta_detalles vd
             JOIN ventas v ON vd.venta_id = v.id
+            LEFT JOIN productos p ON p.id = vd.producto_id
             WHERE date(v.fecha) >= ${from}
-            GROUP BY vd.nombre
+            GROUP BY COALESCE(CAST(vd.producto_id AS TEXT), LOWER(vd.nombre))
             ORDER BY cantidad_total DESC
             LIMIT 50
         `).all();
@@ -559,31 +636,40 @@ export const dbService = {
             SELECT
                 p.nombre,
                 p.es_por_kilo,
-                COALESCE(s.cantidad_total, 0) as cantidad_total,
-                COALESCE(s.ingresos_total, 0) as ingresos_total,
-                COALESCE(s.ganancia_total, 0) as ganancia_total
+                COALESCE(SUM(vd.cantidad), 0) as cantidad_total,
+                COALESCE(SUM(vd.subtotal), 0) as ingresos_total,
+                COALESCE(SUM(vd.subtotal - vd.costo_unitario * vd.cantidad), 0) as ganancia_total
             FROM productos p
-            LEFT JOIN (
-                SELECT
-                    LOWER(vd.nombre) as nombre_lower,
-                    SUM(vd.cantidad) as cantidad_total,
-                    SUM(vd.subtotal) as ingresos_total,
-                    SUM(vd.subtotal - vd.costo_unitario * vd.cantidad) as ganancia_total
-                FROM venta_detalles vd
-                JOIN ventas v ON vd.venta_id = v.id
-                WHERE date(v.fecha) >= ${from}
-                GROUP BY LOWER(vd.nombre)
-            ) s ON LOWER(p.nombre) = s.nombre_lower
+            LEFT JOIN venta_detalles vd
+                ON (vd.producto_id = p.id OR (vd.producto_id IS NULL AND LOWER(vd.nombre) = LOWER(p.nombre)))
+               AND vd.venta_id IN (SELECT id FROM ventas WHERE date(fecha) >= ${from})
+            GROUP BY p.id
             ORDER BY cantidad_total ASC, p.nombre ASC
-            LIMIT 10
+            LIMIT 25
         `).all();
     },
 
     getStatsMetodoPago: (period: string) => {
         const from = getPeriodStart(period);
         return db.prepare(`
-            SELECT metodo_pago, COUNT(*) as cantidad, COALESCE(SUM(total), 0) as monto_total
-            FROM ventas WHERE date(fecha) >= ${from}
+            SELECT metodo_pago, COUNT(*) as cantidad, COALESCE(SUM(monto), 0) as monto_total
+            FROM (
+                SELECT 'EFECTIVO' as metodo_pago,
+                    CASE WHEN monto_efectivo IS NOT NULL THEN monto_efectivo WHEN UPPER(metodo_pago) = 'EFECTIVO' THEN total - COALESCE(monto_fiado, 0) ELSE 0 END as monto
+                FROM ventas
+                WHERE date(fecha) >= ${from}
+                UNION ALL
+                SELECT 'OTROS' as metodo_pago,
+                    CASE WHEN monto_otros IS NOT NULL THEN monto_otros WHEN UPPER(metodo_pago) = 'OTROS' THEN total - COALESCE(monto_fiado, 0) ELSE 0 END as monto
+                FROM ventas
+                WHERE date(fecha) >= ${from}
+                UNION ALL
+                SELECT 'FIADO' as metodo_pago,
+                    CASE WHEN UPPER(metodo_pago) = 'FIADO' THEN total ELSE COALESCE(monto_fiado, 0) END as monto
+                FROM ventas
+                WHERE date(fecha) >= ${from}
+            )
+            WHERE monto > 0
             GROUP BY metodo_pago
         `).all();
     },
@@ -592,17 +678,19 @@ export const dbService = {
         const from = getPeriodStart(period);
         return db.prepare(`
             SELECT
-                COALESCE(c.nombre, 'Sin categoría') as categoria,
+                COALESCE(c.nombre, c2.nombre, 'Sin categoría') as categoria,
                 COALESCE(SUM(vd.subtotal), 0) as ingresos,
                 COALESCE(SUM(vd.cantidad), 0) as unidades,
                 COALESCE(SUM(vd.subtotal - vd.costo_unitario * vd.cantidad), 0) as ganancia
             FROM venta_detalles vd
             JOIN ventas v ON vd.venta_id = v.id
-            LEFT JOIN (SELECT LOWER(nombre) as nom, MIN(categoria_id) as cat_id FROM productos GROUP BY LOWER(nombre)) p
-                ON LOWER(vd.nombre) = p.nom
-            LEFT JOIN categorias c ON c.id = p.cat_id
+            LEFT JOIN productos p_id ON p_id.id = vd.producto_id
+            LEFT JOIN categorias c ON c.id = p_id.categoria_id
+            LEFT JOIN (SELECT LOWER(nombre) as nom, MIN(categoria_id) as cat_id FROM productos GROUP BY LOWER(nombre)) p_nom
+                ON vd.producto_id IS NULL AND LOWER(vd.nombre) = p_nom.nom
+            LEFT JOIN categorias c2 ON c2.id = p_nom.cat_id
             WHERE date(v.fecha) >= ${from}
-            GROUP BY p.cat_id, COALESCE(c.nombre, 'Sin categoría')
+            GROUP BY COALESCE(c.id, c2.id, -1), COALESCE(c.nombre, c2.nombre, 'Sin categoría')
             ORDER BY ingresos DESC
         `).all();
     },
@@ -634,7 +722,7 @@ export const dbService = {
                     SELECT SUM(vd.cantidad)
                     FROM venta_detalles vd
                     JOIN ventas v ON vd.venta_id = v.id
-                    WHERE LOWER(vd.nombre) = LOWER(p.nombre)
+                    WHERE (vd.producto_id = p.id OR (vd.producto_id IS NULL AND LOWER(vd.nombre) = LOWER(p.nombre)))
                       AND date(v.fecha) >= date('now', '-3 hours', '-30 days')
                 ), 0) as vendidos_mes
             FROM productos p

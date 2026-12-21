@@ -5,13 +5,14 @@ import https from 'https';
 import http from 'http';
 
 function createWindow() {
+    const iconPath = path.join(__dirname, '../assets/logokiosco.ico');
     const win = new BrowserWindow({
         width: 1280,
         height: 850,
         minWidth: 900,
         minHeight: 600,
         title: "Kiosco Pro",
-        icon: path.join(__dirname, '../public/icon.png'),
+        icon: iconPath,
         webPreferences: {
             preload: path.join(__dirname, 'preload.js'),
             contextIsolation: true,
@@ -60,6 +61,9 @@ function fetchProductFromAPI(barcode: string): Promise<{ found: boolean; name?: 
 
 app.whenReady().then(() => {
     console.log("Iniciando Aplicación...");
+    if (process.platform === 'win32') {
+        app.setAppUserModelId('com.kioscopro.app');
+    }
     
     initDb();
     
@@ -113,7 +117,16 @@ ipcMain.handle('db:getSaleDetails', (_, ventaId) => dbService.getSaleDetails(ven
 
 // ── Ventas ──
 ipcMain.handle('db:createSale', (_, data) => {
-    return dbService.createSale(data.total, data.items.length, data.paymentMethod, data.sessionId, data.clientId, data.items);
+    return dbService.createSale(
+        data.total,
+        data.items.length,
+        data.paymentMethod,
+        data.sessionId,
+        data.clientId,
+        data.items,
+        data.montoFiado || 0,
+        data.pagos
+    );
 });
 
 // ── Reportes ──

@@ -1,5 +1,6 @@
 /// <reference types="vitest" />
 import { defineConfig } from 'vite'
+// @ts-ignore -- @vitejs/plugin-react v6 ships without TS declarations for TS6 bundler resolution
 import react from '@vitejs/plugin-react'
 
 export default defineConfig({

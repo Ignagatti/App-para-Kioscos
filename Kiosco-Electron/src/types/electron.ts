@@ -30,11 +30,15 @@ export interface Sale {
     metodo_pago: string;
     fecha: string;
     cliente_id: number | null;
+    monto_efectivo?: number;
+    monto_otros?: number;
+    monto_fiado?: number;
 }
 
 export interface SaleDetail {
     id?: number;
     venta_id?: number;
+    producto_id?: number | null;
     nombre: string;
     precio: number;
     costo_unitario?: number;
@@ -133,6 +137,7 @@ export interface StatsResumen {
     items_promedio?: number;
     unidades_totales?: number;
     costo_mercaderia?: number;
+    items_sin_costo?: number;
     gastos_salidas?: number;
     ingresos_extra?: number;
     dias_activos?: number;

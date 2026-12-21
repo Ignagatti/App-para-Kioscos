@@ -5,6 +5,7 @@
   "main": "electron-dist/main.js",
   "type": "commonjs",
   "scripts": {
+    "postinstall": "electron-builder install-app-deps",
     "start": "npm run electron:dev",
     "dev": "vite",
     "build": "tsc -b && vite build",
@@ -57,7 +58,7 @@
     "appId": "com.kioscopro.app",
     "productName": "Kiosco Pro",
     "win": {
-      "icon": "public/icon.png"
+      "icon": "assets/logokiosco.ico"
     }
   }
 }

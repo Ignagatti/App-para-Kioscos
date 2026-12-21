@@ -10,7 +10,7 @@ interface ClientesProps {
     session: SessionStatus | null;
 }
 
-export default function Clientes({ session }: ClientesProps) {
+export default function Clientes({ session: _session }: ClientesProps) {
     const [clients, setClients] = useState<Client[]>([]);
     const [loading, setLoading] = useState(true);
     const [searchQuery, setSearchQuery] = useState('');
@@ -327,7 +327,18 @@ export default function Clientes({ session }: ClientesProps) {
                                     <tr key={sale.id}>
                                         <td>{new Date(sale.fecha).toLocaleString()}</td>
                                         <td>#{sale.id}</td>
-                                        <td style={{ textAlign: 'right', fontWeight: 'bold' }}>${(sale.total || 0).toLocaleString()}</td>
+                                        <td style={{ textAlign: 'right', fontWeight: 'bold' }}>
+                                            {sale.metodo_pago?.toUpperCase() !== 'FIADO' && (sale.monto_fiado || 0) > 0 ? (
+                                                <span>
+                                                    ${(sale.monto_fiado || 0).toLocaleString()}
+                                                    <span style={{ fontSize: '0.75rem', fontWeight: 400, color: 'var(--text-secondary)', marginLeft: '6px' }}>
+                                                        (parcial de ${(sale.total || 0).toLocaleString()})
+                                                    </span>
+                                                </span>
+                                            ) : (
+                                                `$${(sale.total || 0).toLocaleString()}`
+                                            )}
+                                        </td>
                                     </tr>
                                 ))}
                             </tbody>

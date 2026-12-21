@@ -1,5 +1,5 @@
 import React, { useState, useRef, useEffect } from 'react';
-import { Search, ShoppingCart, Trash2, Banknote, CreditCard, User, AlertCircle } from 'lucide-react';
+import { Search, ShoppingCart, Trash2, Banknote, CreditCard, User, AlertCircle, Layers } from 'lucide-react';
 import Swal from 'sweetalert2';
 import withReactContent from 'sweetalert2-react-content';
 import type { Product, SessionStatus, Client } from '../types/electron';
@@ -28,6 +28,11 @@ export default function Ventas({ session, quickPayKey = 'F12' }: VentasProps) {
 
     const [searchResults, setSearchResults] = useState<Product[]>([]);
     const [isPaymentModalOpen, setIsPaymentModalOpen] = useState(false);
+    const [isSplitModalOpen, setIsSplitModalOpen] = useState(false);
+    const [splitEfectivo, setSplitEfectivo] = useState('');
+    const [splitOtros, setSplitOtros] = useState('');
+    const [splitFiado, setSplitFiado] = useState('');
+    const splitEfInputRef = useRef<HTMLInputElement>(null);
     const [highlightedIndex, setHighlightedIndex] = useState(0);
 
     useEffect(() => {
@@ -84,17 +89,26 @@ export default function Ventas({ session, quickPayKey = 'F12' }: VentasProps) {
         subtotal: item.subtotal
     }));
 
-    const finalizeSale = async (total: number, metodoPago: string, clientId: number | null) => {
+    const finalizeSale = async (
+        total: number,
+        metodoPago: string,
+        clientId: number | null,
+        montoFiado: number = 0,
+        pagos?: { efectivo?: number; otros?: number; fiado?: number }
+    ) => {
         await window.api.db.createSale({
             total,
             paymentMethod: metodoPago,
             sessionId: session!.id,
             clientId,
+            montoFiado,
+            pagos,
             items: buildItems()
         });
         setCart([]);
         setSelectedClient(null);
         setIsPaymentModalOpen(false);
+        setIsSplitModalOpen(false);
         loadClients();
 
         MySwal.fire({
@@ -159,19 +173,8 @@ export default function Ventas({ session, quickPayKey = 'F12' }: VentasProps) {
                     // Paga el total completo: venta normal sin deuda
                     await finalizeSale(total, metodoPago, null);
                 } else {
-                    // Pago mixto: abona algo ahora, el resto queda como deuda
-                    await finalizeSale(total, metodoPago, null);
-                    await window.api.db.addClientDebt({ clientId: selectedClient, amount: deuda });
-                    loadClients();
-                    // Corrección de caja: restamos la parte que NO se cobró en efectivo
-                    await window.api.db.addMovimiento({
-                        tipo: 'SALIDA',
-                        categoria: 'Fiado Parcial',
-                        monto: deuda,
-                        descripcion: `Deuda por pago parcial`,
-                        sesionId: session.id,
-                        metodoPago: metodoPago
-                    });
+                    // Pago mixto atómico: abona una parte ahora y el resto queda como fiado vinculado al cliente
+                    await finalizeSale(total, metodoPago, selectedClient, deuda);
                 }
             } catch (error) {
                 console.error("Error al completar venta:", error);
@@ -250,6 +253,66 @@ export default function Ventas({ session, quickPayKey = 'F12' }: VentasProps) {
         (c.nombre || "").toLowerCase().includes(clientSearch.toLowerCase())
     );
 
+    const openSplitPayment = () => {
+        if (!session) {
+            MySwal.fire('Error', 'Debes abrir la caja primero.', 'error');
+            return;
+        }
+        if (cart.length === 0) return;
+        const total = Math.round(cart.reduce((acc, item) => acc + (item.subtotal || 0), 0) * 100) / 100;
+        setIsPaymentModalOpen(false);
+        setSplitEfectivo('');
+        setSplitOtros(String(total));
+        setSplitFiado('');
+        setIsSplitModalOpen(true);
+        setTimeout(() => splitEfInputRef.current?.focus(), 60);
+    };
+
+    const handleSplitEfectivoChange = (val: string) => {
+        setSplitEfectivo(val);
+        const total = Math.round(cart.reduce((acc, item) => acc + (item.subtotal || 0), 0) * 100) / 100;
+        const ef = parseFloat(val) || 0;
+        const fi = selectedClient ? (parseFloat(splitFiado) || 0) : 0;
+        const restoOtros = Math.max(0, Math.round((total - ef - fi) * 100) / 100);
+        setSplitOtros(restoOtros > 0 ? String(restoOtros) : '0');
+    };
+
+    const handleSplitSubmit = async (e: React.FormEvent) => {
+        e.preventDefault();
+        if (!session || cart.length === 0) return;
+        const total = Math.round(cart.reduce((acc, item) => acc + (item.subtotal || 0), 0) * 100) / 100;
+        const efIngresado = Math.max(0, parseFloat(splitEfectivo) || 0);
+        const otIngresado = Math.max(0, parseFloat(splitOtros) || 0);
+        const fiIngresado = selectedClient ? Math.max(0, parseFloat(splitFiado) || 0) : 0;
+
+        const suma = Math.round((efIngresado + otIngresado + fiIngresado) * 100) / 100;
+        if (suma < total) {
+            MySwal.fire('Monto insuficiente', `Faltan $${(total - suma).toLocaleString()} para cubrir el total.`, 'warning');
+            return;
+        }
+        if (otIngresado + fiIngresado > total) {
+            MySwal.fire('Atención', 'La suma de Otros + Fiado no puede superar el total.', 'warning');
+            return;
+        }
+
+        // Si entregó efectivo de más, el excedente es vuelto en efectivo
+        const vuelto = Math.max(0, Math.round((suma - total) * 100) / 100);
+        const efNeto = Math.max(0, Math.round((efIngresado - vuelto) * 100) / 100);
+
+        try {
+            await finalizeSale(
+                total,
+                'MIXTO',
+                fiIngresado > 0 ? selectedClient : null,
+                fiIngresado,
+                { efectivo: efNeto, otros: otIngresado, fiado: fiIngresado }
+            );
+        } catch (error) {
+            console.error('Error al completar pago combinado:', error);
+            MySwal.fire('Error', 'Hubo un error al procesar el pago combinado.', 'error');
+        }
+    };
+
     // Modal hotkeys con protección de "rebote"
     const modalOpenedAt = useRef<number>(0);
     useEffect(() => {
@@ -286,6 +349,9 @@ export default function Ventas({ session, quickPayKey = 'F12' }: VentasProps) {
                 e.preventDefault();
                 setIsClientSearchOpen(true);
                 setTimeout(() => clientSearchRef.current?.focus(), 50);
+            } else if (e.key === '4') {
+                e.preventDefault();
+                openSplitPayment();
             } else if (e.key === 'Escape') {
                 setIsPaymentModalOpen(false);
             }
@@ -626,10 +692,19 @@ export default function Ventas({ session, quickPayKey = 'F12' }: VentasProps) {
                         className="btn" 
                         onClick={() => handleCompleteSale('FIADO')}
                         disabled={cart.length === 0 || !session}
-                        style={{ gridColumn: 'span 2', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '8px', padding: '15px', backgroundColor: 'var(--bg-card)', border: '1px solid var(--border)', color: 'var(--text-primary)', opacity: (cart.length === 0 || !session) ? 0.5 : 1 }}
+                        style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '8px', padding: '15px', backgroundColor: 'var(--bg-card)', border: '1px solid var(--border)', color: 'var(--text-primary)', opacity: (cart.length === 0 || !session) ? 0.5 : 1 }}
                     >
                         <User size={20} color="var(--warning)" />
-                        <span>Anotar en Fiado</span>
+                        <span>Fiado</span>
+                    </button>
+                    <button 
+                        className="btn" 
+                        onClick={openSplitPayment}
+                        disabled={cart.length === 0 || !session}
+                        style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '8px', padding: '15px', backgroundColor: 'var(--bg-card)', border: '1px solid var(--primary)', color: 'var(--primary-light)', opacity: (cart.length === 0 || !session) ? 0.5 : 1 }}
+                    >
+                        <Layers size={20} color="var(--primary-light)" />
+                        <span>Combinado</span>
                     </button>
                 </div>
 
@@ -684,6 +759,19 @@ export default function Ventas({ session, quickPayKey = 'F12' }: VentasProps) {
                                 </div>
                                 <span className="payment-badge">Presioná [3]</span>
                             </button>
+
+                            <button 
+                                onClick={openSplitPayment}
+                                disabled={cart.length === 0}
+                                className="payment-btn"
+                                style={{ border: '1px solid var(--primary)', backgroundColor: 'rgba(45, 122, 95, 0.12)' }}
+                            >
+                                <div style={{ display: 'flex', alignItems: 'center', gap: '15px' }}>
+                                    <div style={{ backgroundColor: 'var(--primary)', padding: '10px', borderRadius: '12px', color: 'white' }}><Layers size={24} /></div>
+                                    <span style={{ fontSize: '1.2rem', fontWeight: 600 }}>Pago Combinado</span>
+                                </div>
+                                <span className="payment-badge">Presioná [4]</span>
+                            </button>
                         </div>
 
                         <button 
@@ -722,7 +810,7 @@ export default function Ventas({ session, quickPayKey = 'F12' }: VentasProps) {
                                             }}
                                             onClick={() => {
                                                 setSelectedClient(c.id);
-                                                handleCompleteSale('FIADO');
+                                                handleCompleteSale('FIADO', c.id);
                                             }}
                                         >
                                             <div style={{ fontWeight: 600 }}>{c.nombre}</div>
@@ -762,6 +850,118 @@ export default function Ventas({ session, quickPayKey = 'F12' }: VentasProps) {
                     </div>
                 </div>
             )}
+            {/* Modal de Pago Combinado (2 o más métodos) */}
+            {isSplitModalOpen && (() => {
+                const total = Math.round(totalCart * 100) / 100;
+                const ef = Math.max(0, parseFloat(splitEfectivo) || 0);
+                const ot = Math.max(0, parseFloat(splitOtros) || 0);
+                const fi = selectedClient ? Math.max(0, parseFloat(splitFiado) || 0) : 0;
+                const suma = Math.round((ef + ot + fi) * 100) / 100;
+                const diff = Math.round((suma - total) * 100) / 100;
+                const clientObj = selectedClient ? clients.find(c => c.id === selectedClient) : null;
+
+                return (
+                    <div
+                        onClick={() => setIsSplitModalOpen(false)}
+                        onKeyDown={(e) => { if (e.key === 'Escape') setIsSplitModalOpen(false); }}
+                        style={{ position: 'fixed', top: 0, left: 0, right: 0, bottom: 0, backgroundColor: 'rgba(0,0,0,0.85)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 1050, backdropFilter: 'blur(5px)' }}
+                    >
+                        <div onClick={e => e.stopPropagation()} className="payment-modal-card" style={{ width: '440px' }}>
+                            <h2 style={{ marginTop: 0, marginBottom: '6px', textAlign: 'center', fontSize: '1.15rem', color: 'var(--text-secondary)', textTransform: 'uppercase', letterSpacing: '1.5px' }}>
+                                Pago Combinado
+                            </h2>
+                            <div className="payment-modal-total" style={{ marginBottom: '20px' }}>
+                                ${total.toLocaleString()}
+                            </div>
+
+                            <form onSubmit={handleSplitSubmit} style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
+                                <div>
+                                    <label style={{ display: 'flex', alignItems: 'center', gap: '6px', marginBottom: '6px', fontSize: '0.88rem', color: 'var(--success-light)', fontWeight: 600 }}>
+                                        <Banknote size={16} /> Efectivo ($)
+                                    </label>
+                                    <input
+                                        ref={splitEfInputRef}
+                                        type="number"
+                                        step="0.01"
+                                        min="0"
+                                        placeholder="0"
+                                        value={splitEfectivo}
+                                        onChange={e => handleSplitEfectivoChange(e.target.value)}
+                                        style={{ width: '100%', padding: '12px 14px', backgroundColor: 'var(--bg-main)', border: '1px solid var(--border)', borderRadius: '10px', color: 'var(--text-primary)', fontSize: '1.2rem', fontWeight: 700, boxSizing: 'border-box' }}
+                                    />
+                                </div>
+
+                                <div>
+                                    <label style={{ display: 'flex', alignItems: 'center', gap: '6px', marginBottom: '6px', fontSize: '0.88rem', color: 'var(--accent)', fontWeight: 600 }}>
+                                        <CreditCard size={16} /> Otros — QR / Tarjeta / Transferencia ($)
+                                    </label>
+                                    <input
+                                        type="number"
+                                        step="0.01"
+                                        min="0"
+                                        placeholder="0"
+                                        value={splitOtros}
+                                        onChange={e => setSplitOtros(e.target.value)}
+                                        style={{ width: '100%', padding: '12px 14px', backgroundColor: 'var(--bg-main)', border: '1px solid var(--border)', borderRadius: '10px', color: 'var(--text-primary)', fontSize: '1.2rem', fontWeight: 700, boxSizing: 'border-box' }}
+                                    />
+                                </div>
+
+                                {clientObj && (
+                                    <div>
+                                        <label style={{ display: 'flex', alignItems: 'center', gap: '6px', marginBottom: '6px', fontSize: '0.88rem', color: 'var(--warning)', fontWeight: 600 }}>
+                                            <User size={16} /> Fiado a {clientObj.nombre} ($)
+                                        </label>
+                                        <input
+                                            type="number"
+                                            step="0.01"
+                                            min="0"
+                                            placeholder="0"
+                                            value={splitFiado}
+                                            onChange={e => setSplitFiado(e.target.value)}
+                                            style={{ width: '100%', padding: '12px 14px', backgroundColor: 'var(--bg-main)', border: '1px solid var(--border)', borderRadius: '10px', color: 'var(--text-primary)', fontSize: '1.2rem', fontWeight: 700, boxSizing: 'border-box' }}
+                                        />
+                                    </div>
+                                )}
+
+                                <div style={{
+                                    padding: '12px 14px',
+                                    borderRadius: '10px',
+                                    backgroundColor: diff < 0 ? 'rgba(196, 77, 77, 0.12)' : 'rgba(53, 138, 95, 0.14)',
+                                    border: `1px solid ${diff < 0 ? 'var(--danger)' : 'var(--success)'}`,
+                                    color: diff < 0 ? 'var(--danger-light)' : 'var(--success-light)',
+                                    textAlign: 'center',
+                                    fontWeight: 700,
+                                    fontSize: '0.95rem',
+                                }}>
+                                    {diff < 0
+                                        ? `Faltan $${Math.abs(diff).toLocaleString()} para completar`
+                                        : diff > 0
+                                            ? `Vuelto en efectivo: $${diff.toLocaleString()}`
+                                            : '✓ Total exacto cubierto'}
+                                </div>
+
+                                <div style={{ display: 'flex', gap: '10px', marginTop: '6px' }}>
+                                    <button
+                                        type="button"
+                                        onClick={() => setIsSplitModalOpen(false)}
+                                        style={{ flex: 1, padding: '12px', backgroundColor: 'transparent', border: '1px solid var(--border)', borderRadius: '12px', color: 'var(--text-secondary)', cursor: 'pointer' }}
+                                    >
+                                        Cancelar (Esc)
+                                    </button>
+                                    <button
+                                        type="submit"
+                                        disabled={diff < 0 || (ot + fi > total)}
+                                        className="btn btn-primary"
+                                        style={{ flex: 1.5, padding: '12px', borderRadius: '12px', fontSize: '1rem', fontWeight: 700, opacity: (diff < 0 || (ot + fi > total)) ? 0.5 : 1 }}
+                                    >
+                                        Confirmar Cobro
+                                    </button>
+                                </div>
+                            </form>
+                        </div>
+                    </div>
+                );
+            })()}
         </div>
     );
 }

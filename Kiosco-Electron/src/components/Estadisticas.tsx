@@ -106,6 +106,12 @@ export default function Estadisticas() {
         return (b.cantidad_total || 0) - (a.cantidad_total || 0);
     }).slice(0, 10);
 
+    // Excluir de "Menor Rotación" cualquier producto que ya figure en el Top 10
+    const topNamesSet = new Set(sortedTop.map(p => p.nombre.trim().toLowerCase()));
+    const filteredMenosVendidos = menosVendidos
+        .filter(p => !topNamesSet.has(p.nombre.trim().toLowerCase()))
+        .slice(0, 10);
+
     const maxTopMetric = Math.max(
         ...sortedTop.map(p =>
             topSort === 'ganancia' ? (p.ganancia_total || 0) :
@@ -193,6 +199,27 @@ export default function Estadisticas() {
                     {diasActivos} {diasActivos === 1 ? 'día con ventas' : 'días con ventas'} en el período
                 </div>
             </div>
+
+            {/* Aviso si hay productos vendidos sin costo cargado */}
+            {(resumen?.items_sin_costo ?? 0) > 0 && (
+                <div style={{
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: '10px',
+                    padding: '12px 16px',
+                    marginBottom: '16px',
+                    borderRadius: '10px',
+                    backgroundColor: 'rgba(204, 132, 51, 0.12)',
+                    border: '1px solid rgba(204, 132, 51, 0.35)',
+                    color: 'var(--warning)',
+                    fontSize: '0.84rem',
+                }}>
+                    <AlertTriangle size={18} style={{ flexShrink: 0 }} />
+                    <span>
+                        <strong>Atención:</strong> {resumen!.items_sin_costo} {resumen!.items_sin_costo === 1 ? 'producto vendido' : 'productos vendidos'} en este período no {resumen!.items_sin_costo === 1 ? 'tiene' : 'tienen'} precio de costo cargado ($0). La ganancia bruta mostrada puede estar sobreestimada.
+                    </span>
+                </div>
+            )}
 
             {/* Fila 1: 6 KPIs Principales */}
             <div style={{
@@ -643,11 +670,11 @@ export default function Estadisticas() {
                 </Card>
 
                 <Card title="Productos con Menor Rotación" icon={<TrendingDown size={15} />}>
-                    {menosVendidos.length === 0 ? (
+                    {filteredMenosVendidos.length === 0 ? (
                         <Empty />
                     ) : (
                         <div style={{ maxHeight: '260px', overflowY: 'auto' }}>
-                            {menosVendidos.map((p, i) => (
+                            {filteredMenosVendidos.map((p, i) => (
                                 <div key={i} style={{
                                     display: 'flex', justifyContent: 'space-between', alignItems: 'center',
                                     padding: '7px 0', borderBottom: '1px solid var(--border)', fontSize: '0.85rem',
