@@ -1,0 +1,9 @@
+name = "kiosco-licencias"
+main = "src/index.ts"
+compatibility_date = "2025-01-01"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "kiosco-licencias"
+# Reemplazar con el database_id que te devuelve `npx wrangler d1 create kiosco-licencias`
+database_id = "d503ae83-08c8-46a0-9a38-a4463db598c3"

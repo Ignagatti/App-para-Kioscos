@@ -1,8 +1,10 @@
 import { app, BrowserWindow, ipcMain } from 'electron';
 import path from 'path';
 import { dbService, initDb, db } from './db';
+import { evaluateLocalLicense, activateLicense, refreshLicenseFromServer, getMachineHwid } from './license';
 import https from 'https';
-import http from 'http';
+
+let mainWindow: BrowserWindow | null = null;
 
 function createWindow() {
     const iconPath = path.join(__dirname, '../assets/logokiosco.ico');
@@ -18,6 +20,10 @@ function createWindow() {
             contextIsolation: true,
             nodeIntegration: false,
         },
+    });
+    mainWindow = win;
+    win.on('closed', () => {
+        if (mainWindow === win) mainWindow = null;
     });
 
     win.setMenuBarVisibility(false);
@@ -76,6 +82,25 @@ app.whenReady().then(() => {
     }
 
     createWindow();
+
+    const syncAndNotifyLicense = async () => {
+        try {
+            const status = await refreshLicenseFromServer(true);
+            if (mainWindow && !mainWindow.isDestroyed()) {
+                mainWindow.webContents.send('license:updated', status);
+            }
+        } catch {
+            /* offline: mantiene estado local */
+        }
+    };
+
+    // Verifica contra el servidor al abrir la app (cuando termina de cargar la ventana) y cada 2 horas
+    mainWindow?.webContents.once('did-finish-load', () => {
+        syncAndNotifyLicense();
+    });
+    setInterval(() => {
+        syncAndNotifyLicense();
+    }, 2 * 60 * 60 * 1000);
 
     app.on('activate', () => {
         if (BrowserWindow.getAllWindows().length === 0) createWindow();
@@ -165,3 +190,9 @@ ipcMain.handle('db:getStatsMetodoPago', (_, period) => dbService.getStatsMetodoP
 ipcMain.handle('db:getStatsCategorias', (_, period) => dbService.getStatsCategorias(period));
 ipcMain.handle('db:getStatsHoraPico', (_, period) => dbService.getStatsHoraPico(period));
 ipcMain.handle('db:getProductosBajoStock', (_, umbral) => dbService.getProductosBajoStock(umbral));
+
+// ── Licencias ──
+ipcMain.handle('license:getStatus', () => evaluateLocalLicense());
+ipcMain.handle('license:getHwid', () => getMachineHwid());
+ipcMain.handle('license:activate', (_, codigo: string) => activateLicense(codigo));
+ipcMain.handle('license:refresh', () => refreshLicenseFromServer(true));

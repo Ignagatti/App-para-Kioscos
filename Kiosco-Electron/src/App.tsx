@@ -11,8 +11,9 @@ import {
   Settings,
   Truck,
   TrendingUp,
+  AlertTriangle,
 } from 'lucide-react';
-import type { SessionStatus } from './types/electron';
+import type { SessionStatus, LicenseStatus } from './types/electron';
 import { useShortcuts } from './hooks/useShortcuts';
 
 // Components
@@ -24,11 +25,14 @@ import Caja from './components/Caja';
 import Configuracion from './components/Configuracion';
 import Proveedores from './components/Proveedores';
 import Estadisticas from './components/Estadisticas';
+import LicenseGate from './components/LicenseGate';
 
 function App() {
   const [activeTab, setActiveTab] = useState('venta');
   const [session, setSession] = useState<SessionStatus | null>(null);
   const [theme, setTheme] = useState<'dark' | 'light'>('dark');
+  const [licenseStatus, setLicenseStatus] = useState<LicenseStatus | null>(null);
+  const [checkingLicense, setCheckingLicense] = useState(false);
 
   const { shortcuts, setShortcut, resetShortcuts } = useShortcuts();
 
@@ -38,6 +42,10 @@ function App() {
 
   useEffect(() => {
     loadSession();
+    loadLicense();
+    const unsubscribeLicense = window.api.license?.onStatusChange?.((nextStatus) => {
+      setLicenseStatus(nextStatus);
+    });
 
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === shortcuts.tabVentas)    setActiveTab('venta');
@@ -49,7 +57,10 @@ function App() {
       if (e.key === shortcuts.tabEstadisticas) setActiveTab('estadisticas');
     };
     window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
+    return () => {
+      window.removeEventListener('keydown', handleKeyDown);
+      unsubscribeLicense?.();
+    };
   }, [shortcuts]);
 
   const loadSession = async () => {
@@ -60,6 +71,32 @@ function App() {
       console.error('Error loading session:', error);
     }
   };
+
+  const loadLicense = async () => {
+    try {
+      if (window.api.license) {
+        const st = await window.api.license.getStatus();
+        setLicenseStatus(st);
+      }
+    } catch (error) {
+      console.error('Error loading license:', error);
+    }
+  };
+
+  const handleRefreshLicense = async () => {
+    if (!window.api.license) return;
+    setCheckingLicense(true);
+    try {
+      const st = await window.api.license.refresh();
+      setLicenseStatus(st);
+    } finally {
+      setCheckingLicense(false);
+    }
+  };
+
+  if (licenseStatus && !licenseStatus.allowed) {
+    return <LicenseGate status={licenseStatus} onUpdated={setLicenseStatus} />;
+  }
 
   return (
     <div className="app-container">
@@ -129,6 +166,44 @@ function App() {
 
       {/* Main Content */}
       <main className="main-content">
+        {licenseStatus?.expiringSoon && (
+          <div style={{
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            gap: '12px',
+            padding: '10px 16px',
+            marginBottom: '14px',
+            borderRadius: '10px',
+            backgroundColor: 'rgba(204, 132, 51, 0.14)',
+            border: '1px solid rgba(204, 132, 51, 0.45)',
+            color: 'var(--warning)',
+            fontSize: '0.86rem',
+          }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+              <AlertTriangle size={16} />
+              <span>
+                Tu abono vence en <strong>{licenseStatus.daysRemaining} {licenseStatus.daysRemaining === 1 ? 'día' : 'días'}</strong> ({licenseStatus.venceEl}). Si ya abonaste, tocá Verificar pago.
+              </span>
+            </div>
+            <button
+              onClick={handleRefreshLicense}
+              disabled={checkingLicense}
+              className="btn"
+              style={{
+                padding: '5px 12px',
+                fontSize: '0.8rem',
+                backgroundColor: 'var(--warning)',
+                color: '#111',
+                fontWeight: 700,
+                borderRadius: '6px',
+              }}
+            >
+              {checkingLicense ? 'Verificando...' : 'Verificar pago'}
+            </button>
+          </div>
+        )}
+
         <header className="header" style={{ marginBottom: '20px' }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
             <h2>

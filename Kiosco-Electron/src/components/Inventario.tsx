@@ -3,6 +3,7 @@ import { Search, Plus, AlertCircle, Edit, Trash2, PackageSearch } from 'lucide-r
 import Swal from 'sweetalert2';
 import withReactContent from 'sweetalert2-react-content';
 import type { Product, Category, Supplier } from '../types/electron';
+import { blockInvalidNumberKeys, sanitizePositiveNumber } from '../utils/numberInput';
 
 const MySwal = withReactContent(Swal);
 
@@ -91,6 +92,16 @@ export default function Inventario() {
                 icon: 'error',
                 title: 'Error',
                 text: 'El código, nombre y precio de venta (mayor a 0) son obligatorios.',
+                background: 'var(--bg-card)',
+                color: 'var(--text-primary)'
+            });
+            return;
+        }
+        if (costo < 0 || stock < 0 || precio < 0 || precioKilo < 0) {
+            MySwal.fire({
+                icon: 'error',
+                title: 'Valores inválidos',
+                text: 'Los precios, costos y stock no pueden ser negativos.',
                 background: 'var(--bg-card)',
                 color: 'var(--text-primary)'
             });
@@ -400,9 +411,14 @@ export default function Inventario() {
                                     <input 
                                         type="number" 
                                         step="0.01" 
+                                        min="0"
                                         required 
                                         value={editingProduct?.es_por_kilo ? inputPrecioKilo : inputPrecio} 
-                                        onChange={e => editingProduct?.es_por_kilo ? setInputPrecioKilo(e.target.value) : setInputPrecio(e.target.value)}
+                                        onKeyDown={blockInvalidNumberKeys}
+                                        onChange={e => {
+                                            const clean = sanitizePositiveNumber(e.target.value);
+                                            editingProduct?.es_por_kilo ? setInputPrecioKilo(clean) : setInputPrecio(clean);
+                                        }}
                                         style={{ width: '100%', padding: '10px', backgroundColor: 'var(--bg-main)', border: '1px solid var(--border)', borderRadius: '8px', color: 'var(--text-primary)', boxSizing: 'border-box' }}
                                     />
                                 </div>
@@ -411,8 +427,10 @@ export default function Inventario() {
                                     <input 
                                         type="number" 
                                         step="0.01" 
+                                        min="0"
                                         value={inputCosto} 
-                                        onChange={e => setInputCosto(e.target.value)}
+                                        onKeyDown={blockInvalidNumberKeys}
+                                        onChange={e => setInputCosto(sanitizePositiveNumber(e.target.value))}
                                         style={{ width: '100%', padding: '10px', backgroundColor: 'var(--bg-main)', border: '1px solid var(--border)', borderRadius: '8px', color: 'var(--text-primary)', boxSizing: 'border-box' }}
                                     />
                                 </div>
@@ -426,8 +444,10 @@ export default function Inventario() {
                                     <input 
                                         type="number" 
                                         step="0.01" 
+                                        min="0"
                                         value={inputStock} 
-                                        onChange={e => setInputStock(e.target.value)}
+                                        onKeyDown={blockInvalidNumberKeys}
+                                        onChange={e => setInputStock(sanitizePositiveNumber(e.target.value))}
                                         style={{ width: '100%', padding: '10px', backgroundColor: 'var(--bg-main)', border: '1px solid var(--border)', borderRadius: '8px', color: 'var(--text-primary)', boxSizing: 'border-box' }}
                                     />
                                 </div>

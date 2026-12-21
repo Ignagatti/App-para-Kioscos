@@ -3,6 +3,7 @@ import { Lock, Unlock, DollarSign } from 'lucide-react';
 import Swal from 'sweetalert2';
 import withReactContent from 'sweetalert2-react-content';
 import type { SessionStatus, Movement } from '../types/electron';
+import { blockInvalidNumberKeys, sanitizePositiveNumber } from '../utils/numberInput';
 
 const MySwal = withReactContent(Swal);
 
@@ -132,8 +133,8 @@ export default function Caja({ session, onSessionChange }: CajaProps) {
         if (!session) return;
         const ef = parseFloat(montoEfectivo.trim().replace(',', '.'));
         const ot = parseFloat(montoOtros.trim().replace(',', '.'));
-        if (!montoEfectivo.trim() || isNaN(ef) || !montoOtros.trim() || isNaN(ot)) {
-            MySwal.fire('Atención', 'Ingresa los montos finales.', 'warning');
+        if (!montoEfectivo.trim() || isNaN(ef) || ef < 0 || !montoOtros.trim() || isNaN(ot) || ot < 0) {
+            MySwal.fire('Atención', 'Ingresa montos finales válidos (no negativos).', 'warning');
             return;
         }
 
@@ -234,7 +235,8 @@ export default function Caja({ session, onSessionChange }: CajaProps) {
                                     min="0"
                                     required
                                     value={montoInicial}
-                                    onChange={e => setMontoInicial(e.target.value)}
+                                    onKeyDown={blockInvalidNumberKeys}
+                                    onChange={e => setMontoInicial(sanitizePositiveNumber(e.target.value))}
                                     style={{ width: '100%', padding: '15px', backgroundColor: 'var(--bg-main)', border: '1px solid var(--border)', borderRadius: '8px', color: 'var(--text-primary)', fontSize: '1.1rem', boxSizing: 'border-box' }}
                                 />
                             </div>
@@ -283,9 +285,11 @@ export default function Caja({ session, onSessionChange }: CajaProps) {
                                     <input 
                                         type="number" 
                                         step="0.01" 
+                                        min="0"
                                         required 
                                         value={montoEfectivo} 
-                                        onChange={e => setMontoEfectivo(e.target.value)}
+                                        onKeyDown={blockInvalidNumberKeys}
+                                        onChange={e => setMontoEfectivo(sanitizePositiveNumber(e.target.value))}
                                         style={{ width: '100%', padding: '15px', backgroundColor: 'var(--bg-main)', border: '1px solid var(--border)', borderRadius: '8px', color: 'var(--text-primary)', fontSize: '1.1rem', boxSizing: 'border-box' }}
                                     />
                                 </div>
@@ -309,9 +313,11 @@ export default function Caja({ session, onSessionChange }: CajaProps) {
                                     <input 
                                         type="number" 
                                         step="0.01" 
+                                        min="0"
                                         required 
                                         value={montoOtros} 
-                                        onChange={e => setMontoOtros(e.target.value)}
+                                        onKeyDown={blockInvalidNumberKeys}
+                                        onChange={e => setMontoOtros(sanitizePositiveNumber(e.target.value))}
                                         style={{ width: '100%', padding: '15px', backgroundColor: 'var(--bg-main)', border: '1px solid var(--border)', borderRadius: '8px', color: 'var(--text-primary)', fontSize: '1.1rem', boxSizing: 'border-box' }}
                                     />
                                 </div>
@@ -433,10 +439,15 @@ export default function Caja({ session, onSessionChange }: CajaProps) {
                                 <label style={{ display: 'block', marginBottom: '5px', fontSize: '0.875rem', color: 'var(--text-secondary)' }}>Monto ($) *</label>
                                 <input 
                                     type="number" 
-                                    step="1" 
+                                    step="0.01" 
+                                    min="0.01"
                                     required 
                                     value={movMonto} 
-                                    onChange={e => setMovMonto(e.target.value ? Number(e.target.value) : '')} 
+                                    onKeyDown={blockInvalidNumberKeys}
+                                    onChange={e => {
+                                        const clean = sanitizePositiveNumber(e.target.value);
+                                        setMovMonto(clean ? Number(clean) : '');
+                                    }} 
                                     style={{ width: '100%', padding: '10px', backgroundColor: 'var(--bg-main)', border: '1px solid var(--border)', borderRadius: '8px', color: 'var(--text-primary)', boxSizing: 'border-box' }} 
                                 />
                             </div>

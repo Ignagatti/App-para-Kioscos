@@ -48,4 +48,15 @@ contextBridge.exposeInMainWorld('api', {
     barcode: {
         lookup: (barcode: string) => ipcRenderer.invoke('api:lookupBarcode', barcode),
     },
+    license: {
+        getStatus: () => ipcRenderer.invoke('license:getStatus'),
+        getHwid: () => ipcRenderer.invoke('license:getHwid'),
+        activate: (codigo: string) => ipcRenderer.invoke('license:activate', codigo),
+        refresh: () => ipcRenderer.invoke('license:refresh'),
+        onStatusChange: (cb: (status: any) => void) => {
+            const listener = (_event: any, status: any) => cb(status);
+            ipcRenderer.on('license:updated', listener);
+            return () => ipcRenderer.removeListener('license:updated', listener);
+        },
+    },
 });

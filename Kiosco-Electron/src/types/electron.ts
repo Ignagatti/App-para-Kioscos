@@ -194,6 +194,18 @@ export interface ProductoBajoStock {
     vendidos_mes?: number;
 }
 
+export interface LicenseStatus {
+    status: 'VALID' | 'UNACTIVATED' | 'EXPIRED' | 'SUSPENDED' | 'HWID_MISMATCH' | 'CLOCK_TAMPERED' | 'INVALID_SIGNATURE';
+    allowed: boolean;
+    mode: 'production' | 'dev';
+    hwid: string;
+    kiosco?: string;
+    venceEl?: string;
+    daysRemaining?: number;
+    expiringSoon?: boolean;
+    message?: string;
+}
+
 export interface ElectronAPI {
     db: {
         getProducts: () => Promise<Product[]>;
@@ -248,6 +260,13 @@ export interface ElectronAPI {
     };
     barcode: {
         lookup: (barcode: string) => Promise<{ found: boolean, name?: string }>;
+    };
+    license?: {
+        getStatus: () => Promise<LicenseStatus>;
+        getHwid: () => Promise<string>;
+        activate: (codigo: string) => Promise<{ ok: boolean; status: LicenseStatus; error?: string }>;
+        refresh: () => Promise<LicenseStatus>;
+        onStatusChange?: (cb: (status: LicenseStatus) => void) => () => void;
     };
 }
 

@@ -1,0 +1,17 @@
+{
+  "name": "kiosco-license-server",
+  "version": "1.0.0",
+  "private": true,
+  "scripts": {
+    "dev": "wrangler dev",
+    "deploy": "wrangler deploy",
+    "generate-keys": "node scripts/generate-keys.mjs",
+    "db:init:local": "wrangler d1 execute kiosco-licencias --local --file=./schema.sql",
+    "db:init:remote": "wrangler d1 execute kiosco-licencias --remote --file=./schema.sql"
+  },
+  "devDependencies": {
+    "@cloudflare/workers-types": "^4.20250101.0",
+    "typescript": "^5.7.0",
+    "wrangler": "^3.100.0"
+  }
+}

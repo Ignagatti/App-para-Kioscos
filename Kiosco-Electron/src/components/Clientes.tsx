@@ -3,6 +3,7 @@ import { Search, Plus, DollarSign, List, Trash2 } from 'lucide-react';
 import Swal from 'sweetalert2';
 import withReactContent from 'sweetalert2-react-content';
 import type { Client, Sale, SessionStatus } from '../types/electron';
+import { blockInvalidNumberKeys, sanitizePositiveNumber } from '../utils/numberInput';
 
 const MySwal = withReactContent(Swal);
 
@@ -268,7 +269,7 @@ export default function Clientes({ session: _session }: ClientesProps) {
                             </div>
                             <div>
                                 <label style={{ display: 'block', marginBottom: '5px', fontSize: '0.875rem', color: 'var(--text-secondary)' }}>Deuda inicial ($)</label>
-                                <input type="number" step="0.01" min="0" placeholder="0" value={newClient.saldo} onChange={e => setNewClient({ ...newClient, saldo: e.target.value })} style={{ width: '100%', padding: '10px', backgroundColor: 'var(--bg-main)', border: '1px solid var(--border)', borderRadius: '8px', color: 'var(--text-primary)', boxSizing: 'border-box' }} />
+                                <input type="number" step="0.01" min="0" placeholder="0" value={newClient.saldo} onKeyDown={blockInvalidNumberKeys} onChange={e => setNewClient({ ...newClient, saldo: sanitizePositiveNumber(e.target.value) })} style={{ width: '100%', padding: '10px', backgroundColor: 'var(--bg-main)', border: '1px solid var(--border)', borderRadius: '8px', color: 'var(--text-primary)', boxSizing: 'border-box' }} />
                             </div>
                             <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '10px', marginTop: '20px' }}>
                                 <button type="button" className="btn" onClick={() => setIsNewModalOpen(false)} style={{ backgroundColor: 'transparent', border: '1px solid var(--border)', color: 'var(--text-primary)' }}>Cancelar</button>
@@ -288,7 +289,7 @@ export default function Clientes({ session: _session }: ClientesProps) {
                         <form onSubmit={handlePayment} style={{ display: 'flex', flexDirection: 'column', gap: '15px' }}>
                             <div>
                                 <label style={{ display: 'block', marginBottom: '5px', fontSize: '0.875rem', color: 'var(--text-secondary)' }}>Monto a pagar ($) *</label>
-                                <input type="number" step="0.01" min="0.01" max={selectedClient.saldo || 0} required value={paymentAmount} onChange={e => setPaymentAmount(e.target.value ? Number(e.target.value) : '')} style={{ width: '100%', padding: '10px', backgroundColor: 'var(--bg-main)', border: '1px solid var(--border)', borderRadius: '8px', color: 'var(--text-primary)', boxSizing: 'border-box' }} />
+                                <input type="number" step="0.01" min="0.01" max={selectedClient.saldo || 0} required value={paymentAmount} onKeyDown={blockInvalidNumberKeys} onChange={e => { const clean = sanitizePositiveNumber(e.target.value); setPaymentAmount(clean ? Number(clean) : ''); }} style={{ width: '100%', padding: '10px', backgroundColor: 'var(--bg-main)', border: '1px solid var(--border)', borderRadius: '8px', color: 'var(--text-primary)', boxSizing: 'border-box' }} />
                             </div>
                             <div>
                                 <label style={{ display: 'block', marginBottom: '5px', fontSize: '0.875rem', color: 'var(--text-secondary)' }}>Método de pago</label>

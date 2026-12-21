@@ -3,6 +3,7 @@ import { Search, ShoppingCart, Trash2, Banknote, CreditCard, User, AlertCircle, 
 import Swal from 'sweetalert2';
 import withReactContent from 'sweetalert2-react-content';
 import type { Product, SessionStatus, Client } from '../types/electron';
+import { blockInvalidNumberKeys, sanitizePositiveNumber } from '../utils/numberInput';
 
 const MySwal = withReactContent(Swal);
 
@@ -151,7 +152,11 @@ export default function Ventas({ session, quickPayKey = 'F12' }: VentasProps) {
                 cancelButtonColor: '#3a3f3c',
                 background: 'var(--bg-card)',
                 color: 'var(--text-primary)',
-                inputAttributes: { min: '0', step: '1' },
+                inputAttributes: { min: '0', step: '0.01' },
+                didOpen: () => {
+                    const inp = Swal.getInput();
+                    if (inp) inp.addEventListener('keydown', blockInvalidNumberKeys);
+                },
                 inputValidator: (value) => {
                     if (value === '' || value === null) return 'Ingresá un monto (puede ser 0).';
                     const n = parseFloat(value);
@@ -201,7 +206,9 @@ export default function Ventas({ session, quickPayKey = 'F12' }: VentasProps) {
                         input.onkeydown = (e) => {
                             if (e.key === 'Enter') {
                                 MySwal.clickConfirm();
+                                return;
                             }
+                            blockInvalidNumberKeys(e);
                         };
 
                         input.oninput = () => {
@@ -488,6 +495,10 @@ export default function Ventas({ session, quickPayKey = 'F12' }: VentasProps) {
                 inputAttributes: {
                     min: '1',
                     step: '1'
+                },
+                didOpen: () => {
+                    const inp = Swal.getInput();
+                    if (inp) inp.addEventListener('keydown', blockInvalidNumberKeys);
                 }
             });
 
@@ -886,7 +897,8 @@ export default function Ventas({ session, quickPayKey = 'F12' }: VentasProps) {
                                         min="0"
                                         placeholder="0"
                                         value={splitEfectivo}
-                                        onChange={e => handleSplitEfectivoChange(e.target.value)}
+                                        onKeyDown={blockInvalidNumberKeys}
+                                        onChange={e => handleSplitEfectivoChange(sanitizePositiveNumber(e.target.value))}
                                         style={{ width: '100%', padding: '12px 14px', backgroundColor: 'var(--bg-main)', border: '1px solid var(--border)', borderRadius: '10px', color: 'var(--text-primary)', fontSize: '1.2rem', fontWeight: 700, boxSizing: 'border-box' }}
                                     />
                                 </div>
@@ -901,7 +913,8 @@ export default function Ventas({ session, quickPayKey = 'F12' }: VentasProps) {
                                         min="0"
                                         placeholder="0"
                                         value={splitOtros}
-                                        onChange={e => setSplitOtros(e.target.value)}
+                                        onKeyDown={blockInvalidNumberKeys}
+                                        onChange={e => setSplitOtros(sanitizePositiveNumber(e.target.value))}
                                         style={{ width: '100%', padding: '12px 14px', backgroundColor: 'var(--bg-main)', border: '1px solid var(--border)', borderRadius: '10px', color: 'var(--text-primary)', fontSize: '1.2rem', fontWeight: 700, boxSizing: 'border-box' }}
                                     />
                                 </div>
@@ -917,7 +930,8 @@ export default function Ventas({ session, quickPayKey = 'F12' }: VentasProps) {
                                             min="0"
                                             placeholder="0"
                                             value={splitFiado}
-                                            onChange={e => setSplitFiado(e.target.value)}
+                                            onKeyDown={blockInvalidNumberKeys}
+                                            onChange={e => setSplitFiado(sanitizePositiveNumber(e.target.value))}
                                             style={{ width: '100%', padding: '12px 14px', backgroundColor: 'var(--bg-main)', border: '1px solid var(--border)', borderRadius: '10px', color: 'var(--text-primary)', fontSize: '1.2rem', fontWeight: 700, boxSizing: 'border-box' }}
                                         />
                                     </div>
