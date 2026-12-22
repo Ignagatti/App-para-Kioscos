@@ -280,26 +280,32 @@ export default {
             }
 
             if (req.method === 'POST' && pathname === '/api/admin/licenses') {
-                const body = await req.json() as { nombre_kiosco?: string; telefono?: string; dias?: number; notas?: string };
+                const body = await req.json() as { nombre_kiosco?: string; telefono?: string; dias?: number; notas?: string; hwid?: string };
                 const nombre = (body.nombre_kiosco || '').trim().slice(0, 80);
                 const telefono = (body.telefono || '').trim().slice(0, 30);
                 const notas = (body.notas || '').trim().slice(0, 200);
+                const hwidRaw = (body.hwid || '').trim().toUpperCase();
                 const dias = Math.max(1, Math.min(365, Math.floor(Number(body.dias) || 30)));
 
                 if (!nombre) return json({ ok: false, error: 'El nombre del kiosco es obligatorio.' }, 400);
+                if (hwidRaw && !/^[A-F0-9]{16,64}$/.test(hwidRaw)) {
+                    return json({ ok: false, error: 'El HWID ingresado no tiene un formato válido.' }, 400);
+                }
 
                 const codigo = generateActivationCode();
                 const venceEl = addDaysIso(null, dias);
+                const estadoInicial = hwidRaw ? 'ACTIVA' : 'PENDIENTE';
 
                 const res = await env.DB.prepare(
-                    "INSERT INTO licencias (codigo_activacion, nombre_kiosco, telefono, estado, vence_el, notas) VALUES (?, ?, ?, 'PENDIENTE', ?, ?)"
-                ).bind(codigo, nombre, telefono, venceEl, notas).run();
+                    'INSERT INTO licencias (codigo_activacion, nombre_kiosco, telefono, hwid, estado, vence_el, notas) VALUES (?, ?, ?, ?, ?, ?, ?)'
+                ).bind(codigo, nombre, telefono, hwidRaw || null, estadoInicial, venceEl, notas).run();
 
                 return json({
                     ok: true,
                     id: res.meta.last_row_id,
                     codigo_activacion: codigo,
                     vence_el: venceEl,
+                    estado: estadoInicial,
                 }, 201);
             }
 
@@ -424,6 +430,7 @@ const ADMIN_HTML = `<!DOCTYPE html>
         <div class="grid">
           <input id="kNombre" maxlength="80" placeholder="Nombre del kiosco *" />
           <input id="kTel" maxlength="30" inputmode="tel" placeholder="WhatsApp / Teléfono" />
+          <input id="kHwid" maxlength="64" placeholder="HWID de PC (opcional, para re-vincular)" />
           <select id="kDias">
             <option value="30">1 Mes (30 días)</option>
             <option value="15">Prueba (15 días)</option>
@@ -553,14 +560,20 @@ const ADMIN_HTML = `<!DOCTYPE html>
     async function createLicense() {
       const nombre_kiosco = document.getElementById('kNombre').value.trim();
       const telefono = document.getElementById('kTel').value.trim();
+      const hwid = document.getElementById('kHwid').value.trim().toUpperCase();
       const dias = Number(document.getElementById('kDias').value);
       if (!nombre_kiosco) return alert('Ingresá el nombre del kiosco');
-      const res = await api('/api/admin/licenses', { method: 'POST', body: JSON.stringify({ nombre_kiosco, telefono, dias }) });
-      document.getElementById('kNombre').value = '';
-      document.getElementById('kTel').value = '';
-      navigator.clipboard?.writeText(res.codigo_activacion).catch(() => {});
-      alert('Código generado y copiado: ' + res.codigo_activacion + ' (vence ' + res.vence_el + ')');
-      loadLicenses();
+      try {
+        const res = await api('/api/admin/licenses', { method: 'POST', body: JSON.stringify({ nombre_kiosco, telefono, dias, hwid: hwid || undefined }) });
+        document.getElementById('kNombre').value = '';
+        document.getElementById('kTel').value = '';
+        document.getElementById('kHwid').value = '';
+        navigator.clipboard?.writeText(res.codigo_activacion).catch(() => {});
+        alert((hwid ? 'PC re-vinculada! ' : '') + 'Código generado y copiado: ' + res.codigo_activacion + ' (vence ' + res.vence_el + ')');
+        loadLicenses();
+      } catch (e) {
+        alert(e.message || 'Error al crear licencia');
+      }
     }
 
     async function renew(id, dias) {

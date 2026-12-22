@@ -12,8 +12,10 @@ export default function LicenseGate({ status, onUpdated }: LicenseGateProps) {
     const [loading, setLoading] = useState(false);
     const [error, setError] = useState<string | null>(null);
     const [copied, setCopied] = useState(false);
+    const [showCodeInput, setShowCodeInput] = useState(false);
 
     const isActivationNeeded =
+        showCodeInput ||
         status.status === 'UNACTIVATED' ||
         status.status === 'HWID_MISMATCH' ||
         status.status === 'INVALID_SIGNATURE';
@@ -193,6 +195,21 @@ export default function LicenseGate({ status, onUpdated }: LicenseGateProps) {
                         >
                             <RefreshCw size={18} />
                             {loading ? 'Verificando...' : 'Ya pagué — Verificar ahora'}
+                        </button>
+                        <button
+                            type="button"
+                            onClick={() => { setShowCodeInput(true); setError(null); }}
+                            style={{
+                                background: 'transparent',
+                                border: 'none',
+                                color: 'var(--text-secondary)',
+                                fontSize: '0.82rem',
+                                cursor: 'pointer',
+                                textDecoration: 'underline',
+                                padding: '4px',
+                            }}
+                        >
+                            Ingresar un nuevo código de activación
                         </button>
                     </div>
                 )}

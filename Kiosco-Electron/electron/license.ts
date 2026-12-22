@@ -392,6 +392,13 @@ export async function refreshLicenseFromServer(force = false): Promise<LicenseSt
                 writeStoredLicense(payload, signature, serverTime, serverTime);
                 return evaluateLocalLicense(serverTime);
             }
+        } else if (res.status === 404 && res.data?.status === 'UNACTIVATED') {
+            // Si la licencia fue eliminada del servidor, limpiamos el archivo local para poder ingresar un código nuevo
+            try {
+                const filePath = getLicenseFilePath();
+                if (fs.existsSync(filePath)) fs.unlinkSync(filePath);
+            } catch { /* ignorar */ }
+            return evaluateLocalLicense();
         }
     } catch {
         // Sin internet: seguimos evaluando la licencia local firmada (modo offline)
