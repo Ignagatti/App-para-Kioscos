@@ -213,12 +213,12 @@ export default function Caja({ session, onSessionChange }: CajaProps) {
     };
 
     return (
-        <div style={{ height: '100%', display: 'flex', flexDirection: 'column', gap: '20px' }}>
-            <div style={{ display: 'flex', gap: '20px', alignItems: 'stretch', flex: 1, minHeight: 0 }}>
+        <div style={{ height: '100%', minHeight: 0, display: 'flex', flexDirection: 'column', gap: '16px' }}>
+            <div className="caja-layout">
                 {/* Panel Izquierdo: Estado y Acciones de Caja */}
-                <div style={{ flex: 1, backgroundColor: 'var(--bg-card)', padding: '30px', borderRadius: '16px', border: '1px solid var(--border)', display: 'flex', flexDirection: 'column' }}>
-                    <h3 style={{ marginTop: 0, marginBottom: '20px', display: 'flex', alignItems: 'center', gap: '10px' }}>
-                        {session ? <Unlock color="var(--success-light)" /> : <Lock color="var(--danger-light)" />}
+                <div style={{ flex: 1, minWidth: 0, minHeight: 0, overflowY: 'auto', backgroundColor: 'var(--bg-card)', padding: '20px 22px', borderRadius: '16px', border: '1px solid var(--border)', display: 'flex', flexDirection: 'column' }}>
+                    <h3 style={{ marginTop: 0, marginBottom: '14px', display: 'flex', alignItems: 'center', gap: '10px', fontSize: '1.1rem' }}>
+                        {session ? <Unlock color="var(--success-light)" size={20} /> : <Lock color="var(--danger-light)" size={20} />}
                         Estado de Caja
                     </h3>
                     
@@ -245,43 +245,43 @@ export default function Caja({ session, onSessionChange }: CajaProps) {
                             </button>
                         </form>
                     ) : (
-                        <form onSubmit={handleClose} style={{ display: 'flex', flexDirection: 'column', gap: '15px' }}>
+                        <form onSubmit={handleClose} style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
                             {cajaVieja && (
-                                <div role="alert" style={{ padding: '15px', backgroundColor: 'rgba(196, 77, 77, 0.12)', border: '1px solid var(--danger-light)', borderRadius: '8px', color: 'var(--danger-light)' }}>
+                                <div role="alert" style={{ padding: '11px 14px', backgroundColor: 'rgba(196, 77, 77, 0.12)', border: '1px solid var(--danger-light)', borderRadius: '8px', color: 'var(--danger-light)' }}>
                                     <strong>Quedó una caja sin cerrar</strong><br/>
-                                    <span style={{ fontSize: '0.85rem' }}>Esta caja se abrió el día anterior o antes. Hacé el cierre primero para poder abrir una nueva.</span>
+                                    <span style={{ fontSize: '0.82rem' }}>Esta caja se abrió el día anterior o antes. Hacé el cierre primero para poder abrir una nueva.</span>
                                 </div>
                             )}
 
-                            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '15px', marginBottom: '15px' }}>
-                                <div style={{ padding: '15px', backgroundColor: 'var(--bg-main)', border: '1.5px solid var(--success)', borderRadius: '12px', textAlign: 'center' }}>
-                                    <span style={{ fontSize: '0.75rem', color: 'var(--text-secondary)', textTransform: 'uppercase', letterSpacing: '1px', fontWeight: 600 }}>Efectivo</span>
-                                    <div style={{ fontSize: '1.8rem', fontWeight: 700, color: 'var(--success-light)', margin: '5px 0' }}>
+                            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '12px' }}>
+                                <div style={{ padding: '12px', backgroundColor: 'var(--bg-main)', border: '1.5px solid var(--success)', borderRadius: '12px', textAlign: 'center' }}>
+                                    <span style={{ fontSize: '0.72rem', color: 'var(--text-secondary)', textTransform: 'uppercase', letterSpacing: '1px', fontWeight: 600 }}>Efectivo</span>
+                                    <div style={{ fontSize: 'clamp(1.25rem, 2vw, 1.7rem)', fontWeight: 700, color: 'var(--success-light)', margin: '4px 0' }}>
                                         ${cajaTotal.efectivo.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                                     </div>
                                 </div>
-                                <div style={{ padding: '15px', backgroundColor: 'var(--bg-main)', border: '1.5px solid var(--accent)', borderRadius: '12px', textAlign: 'center' }}>
-                                    <span style={{ fontSize: '0.75rem', color: 'var(--text-secondary)', textTransform: 'uppercase', letterSpacing: '1px', fontWeight: 600 }}>Otros (QR/Tarj)</span>
-                                    <div style={{ fontSize: '1.8rem', fontWeight: 700, color: 'var(--accent)', margin: '5px 0' }}>
+                                <div style={{ padding: '12px', backgroundColor: 'var(--bg-main)', border: '1.5px solid var(--accent)', borderRadius: '12px', textAlign: 'center' }}>
+                                    <span style={{ fontSize: '0.72rem', color: 'var(--text-secondary)', textTransform: 'uppercase', letterSpacing: '1px', fontWeight: 600 }}>Otros (QR/Tarj)</span>
+                                    <div style={{ fontSize: 'clamp(1.25rem, 2vw, 1.7rem)', fontWeight: 700, color: 'var(--accent)', margin: '4px 0' }}>
                                         ${cajaTotal.otros.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                                     </div>
                                 </div>
                             </div>
 
-                            <div style={{ padding: '15px', backgroundColor: 'rgba(53, 138, 95, 0.12)', borderRadius: '8px', color: 'var(--success-light)', marginBottom: '10px', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                            <div style={{ padding: '11px 14px', backgroundColor: 'rgba(53, 138, 95, 0.12)', borderRadius: '8px', color: 'var(--success-light)', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                                 <div>
                                     <strong>Caja Abierta</strong><br/>
-                                    <span style={{ fontSize: '0.85rem' }}>Desde: {new Date(session.fecha_apertura).toLocaleString()}</span>
+                                    <span style={{ fontSize: '0.8rem' }}>Desde: {new Date(session.fecha_apertura).toLocaleString()}</span>
                                 </div>
                                 <div style={{ textAlign: 'right' }}>
-                                    <span style={{ fontSize: '0.85rem' }}>Monto Inicial</span><br/>
+                                    <span style={{ fontSize: '0.8rem' }}>Monto Inicial</span><br/>
                                     <strong>${session.monto_inicial.toLocaleString()}</strong>
                                 </div>
                             </div>
                             
-                            <div style={{ marginBottom: '10px' }}>
-                                <div style={{ marginBottom: '15px' }}>
-                                    <label style={{ display: 'block', marginBottom: '5px', color: 'var(--text-secondary)' }}>Efectivo en Caja al cierre ($)</label>
+                            <div>
+                                <div style={{ marginBottom: '10px' }}>
+                                    <label style={{ display: 'block', marginBottom: '4px', fontSize: '0.88rem', color: 'var(--text-secondary)' }}>Efectivo en Caja al cierre ($)</label>
                                     <input 
                                         type="number" 
                                         step="0.01" 
@@ -290,12 +290,12 @@ export default function Caja({ session, onSessionChange }: CajaProps) {
                                         value={montoEfectivo} 
                                         onKeyDown={blockInvalidNumberKeys}
                                         onChange={e => setMontoEfectivo(sanitizePositiveNumber(e.target.value))}
-                                        style={{ width: '100%', padding: '15px', backgroundColor: 'var(--bg-main)', border: '1px solid var(--border)', borderRadius: '8px', color: 'var(--text-primary)', fontSize: '1.1rem', boxSizing: 'border-box' }}
+                                        style={{ width: '100%', padding: '11px 12px', backgroundColor: 'var(--bg-main)', border: '1px solid var(--border)', borderRadius: '8px', color: 'var(--text-primary)', fontSize: '1.05rem', boxSizing: 'border-box' }}
                                     />
                                 </div>
                                 <div>
-                                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '5px' }}>
-                                        <label style={{ color: 'var(--text-secondary)' }}>Total cobrado por otros medios ($)</label>
+                                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '4px' }}>
+                                        <label style={{ fontSize: '0.88rem', color: 'var(--text-secondary)' }}>Total cobrado por otros medios ($)</label>
                                         <button 
                                             type="button"
                                             onClick={async () => {
@@ -318,11 +318,11 @@ export default function Caja({ session, onSessionChange }: CajaProps) {
                                         value={montoOtros} 
                                         onKeyDown={blockInvalidNumberKeys}
                                         onChange={e => setMontoOtros(sanitizePositiveNumber(e.target.value))}
-                                        style={{ width: '100%', padding: '15px', backgroundColor: 'var(--bg-main)', border: '1px solid var(--border)', borderRadius: '8px', color: 'var(--text-primary)', fontSize: '1.1rem', boxSizing: 'border-box' }}
+                                        style={{ width: '100%', padding: '11px 12px', backgroundColor: 'var(--bg-main)', border: '1px solid var(--border)', borderRadius: '8px', color: 'var(--text-primary)', fontSize: '1.05rem', boxSizing: 'border-box' }}
                                     />
                                 </div>
                             </div>
-                            <button type="submit" className="btn btn-primary" style={{ backgroundColor: 'var(--danger)', padding: '15px', fontSize: '1.1rem' }}>
+                            <button type="submit" className="btn btn-primary" style={{ backgroundColor: 'var(--danger)', padding: '13px', fontSize: '1.05rem', marginTop: '2px' }}>
                                 Cerrar Caja
                             </button>
                         </form>
@@ -330,7 +330,7 @@ export default function Caja({ session, onSessionChange }: CajaProps) {
                 </div>
 
                 {/* Panel Derecho: Movimientos */}
-                <div style={{ flex: 1, backgroundColor: 'var(--bg-card)', padding: '30px', borderRadius: '16px', border: '1px solid var(--border)', display: 'flex', flexDirection: 'column' }}>
+                <div style={{ flex: 1, minWidth: 0, minHeight: 0, backgroundColor: 'var(--bg-card)', padding: '20px 22px', borderRadius: '16px', border: '1px solid var(--border)', display: 'flex', flexDirection: 'column' }}>
                     <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '20px' }}>
                         <h3 style={{ margin: 0, display: 'flex', alignItems: 'center', gap: '10px' }}>
                             <DollarSign color="var(--primary-light)" />

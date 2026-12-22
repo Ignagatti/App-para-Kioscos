@@ -204,7 +204,7 @@ function App() {
           </div>
         )}
 
-        <header className="header" style={{ marginBottom: '20px' }}>
+        <header className="header" style={{ marginBottom: '14px' }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
             <h2>
               {activeTab === 'caja' ? 'CAJA' :
@@ -215,7 +215,7 @@ function App() {
           </div>
         </header>
 
-        <div style={{ flex: 1, overflow: 'hidden' }}>
+        <div style={{ flex: 1, minHeight: 0, overflow: 'hidden', display: 'flex', flexDirection: 'column' }}>
             {activeTab === 'venta'         && <Ventas session={session} quickPayKey={shortcuts.pagarEfectivo} />}
             {activeTab === 'inventario'    && <Inventario />}
             {activeTab === 'caja'          && <Caja session={session} onSessionChange={setSession} />}

@@ -561,8 +561,8 @@ export default function Ventas({ session, quickPayKey = 'F12' }: VentasProps) {
     const totalCart = cart.reduce((acc, item) => acc + (item.subtotal || 0), 0);
 
     return (
-        <div style={{ display: 'flex', gap: '25px', height: '100%' }}>
-            <div style={{ flex: 1, display: 'flex', flexDirection: 'column', position: 'relative' }}>
+        <div className="ventas-layout">
+            <div style={{ flex: 1, minWidth: 0, minHeight: 0, display: 'flex', flexDirection: 'column', position: 'relative' }}>
                 <div className="search-bar" style={{ marginBottom: '20px', position: 'relative' }}>
                     <Search style={{ position: 'absolute', left: '16px', top: '50%', transform: 'translateY(-50%)', color: 'var(--text-secondary)' }} size={24} />
                     <input 
@@ -657,10 +657,10 @@ export default function Ventas({ session, quickPayKey = 'F12' }: VentasProps) {
                 </div>
             </div>
 
-            <div style={{ width: '380px', display: 'flex', flexDirection: 'column', gap: '20px' }}>
-                <div className="stat-card" style={{ backgroundColor: 'var(--primary)', border: '1px solid var(--border)', padding: '30px', boxShadow: '0 6px 20px rgba(0,0,0,0.2)' }}>
+            <div className="ventas-sidebar">
+                <div className="stat-card" style={{ backgroundColor: 'var(--primary)', border: '1px solid var(--border)', padding: '20px 24px', boxShadow: '0 6px 20px rgba(0,0,0,0.2)' }}>
                     <span className="label" style={{ color: 'rgba(255,255,255,0.75)', letterSpacing: '1px', fontWeight: 600 }}>TOTAL A PAGAR</span>
-                    <span className="value" style={{ fontSize: '3.5rem', marginTop: '10px', color: 'white' }}>${(totalCart || 0).toLocaleString()}</span>
+                    <span className="value" style={{ fontSize: 'clamp(2rem, 3.2vw, 3.2rem)', marginTop: '6px', color: 'white' }}>${(totalCart || 0).toLocaleString()}</span>
                 </div>
                 
                 <div style={{ padding: '15px', backgroundColor: 'var(--bg-card)', borderRadius: '12px', border: '1px solid var(--border)' }}>
