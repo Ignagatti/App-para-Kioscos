@@ -13,6 +13,7 @@ function createWindow() {
         height: 850,
         minWidth: 900,
         minHeight: 600,
+        show: false,
         title: "Kiosco Pro",
         icon: iconPath,
         webPreferences: {
@@ -23,6 +24,10 @@ function createWindow() {
         },
     });
     mainWindow = win;
+    win.once('ready-to-show', () => {
+        win.maximize();
+        win.show();
+    });
     win.on('closed', () => {
         if (mainWindow === win) mainWindow = null;
     });
