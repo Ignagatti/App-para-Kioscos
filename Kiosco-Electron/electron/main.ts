@@ -14,7 +14,7 @@ function createWindow() {
         minWidth: 900,
         minHeight: 600,
         show: false,
-        title: "Kiosco Pro",
+        title: "Kiosco Go",
         icon: iconPath,
         webPreferences: {
             preload: path.join(__dirname, 'preload.js'),

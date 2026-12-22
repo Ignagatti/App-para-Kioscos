@@ -362,7 +362,7 @@ const ADMIN_HTML = `<!DOCTYPE html>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0" />
   <meta name="robots" content="noindex, nofollow" />
-  <title>Kiosco Pro — Panel de Licencias</title>
+  <title>Kiosco Go — Panel de Licencias</title>
   <style>
     :root { --bg:#101413; --card:#181e1c; --border:#29332f; --primary:#2d7a5f; --primary-l:#43a884; --danger:#c44d4d; --warn:#d48c35; --text:#eef2f0; --muted:#95a19b; }
     * { box-sizing: border-box; font-family: system-ui, -apple-system, BlinkMacSystemFont, sans-serif; -webkit-tap-highlight-color: transparent; }
@@ -406,7 +406,7 @@ const ADMIN_HTML = `<!DOCTYPE html>
 <body>
   <div class="wrap">
     <header>
-      <h1>🔐 Kiosco Pro — Licencias</h1>
+      <h1>🔐 Kiosco Go — Licencias</h1>
       <button class="sec" id="logoutBtn" style="display:none;min-height:38px;padding:6px 12px;font-size:0.85rem" onclick="logout()">Salir</button>
     </header>
 

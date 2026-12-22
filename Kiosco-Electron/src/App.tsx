@@ -104,7 +104,7 @@ function App() {
       <aside className="sidebar">
         <div className="sidebar-header">
           <ShoppingBag color="var(--primary-light)" size={28} />
-          <h1>KioskoGo</h1>
+          <h1>Kiosco Go</h1>
         </div>
 
         <nav>

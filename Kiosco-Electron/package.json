@@ -57,7 +57,7 @@
   },
   "build": {
     "appId": "com.kioscopro.app",
-    "productName": "Kiosco Pro",
+    "productName": "Kiosco Go",
     "asar": true,
     "asarUnpack": [
       "node_modules/better-sqlite3/**"
@@ -81,7 +81,7 @@
       "allowToChangeInstallationDirectory": true,
       "createDesktopShortcut": true,
       "createStartMenuShortcut": true,
-      "shortcutName": "Kiosco Pro",
+      "shortcutName": "Kiosco Go",
       "installerIcon": "assets/logokiosco.ico",
       "uninstallerIcon": "assets/logokiosco.ico"
     }

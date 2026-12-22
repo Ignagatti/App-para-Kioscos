@@ -63,7 +63,7 @@ export default function LicenseGate({ status, onUpdated }: LicenseGateProps) {
 
     const titleMap: Record<LicenseStatus['status'], string> = {
         VALID: 'Licencia Activa',
-        UNACTIVATED: 'Activación de Kiosco Pro',
+        UNACTIVATED: 'Activación de Kiosco Go',
         EXPIRED: 'Abono Mensual Vencido',
         SUSPENDED: 'Licencia Suspendida',
         HWID_MISMATCH: 'Equipo No Autorizado',
