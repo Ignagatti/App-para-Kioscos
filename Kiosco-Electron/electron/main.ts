@@ -19,12 +19,26 @@ function createWindow() {
             preload: path.join(__dirname, 'preload.js'),
             contextIsolation: true,
             nodeIntegration: false,
+            devTools: !app.isPackaged,
         },
     });
     mainWindow = win;
     win.on('closed', () => {
         if (mainWindow === win) mainWindow = null;
     });
+
+    if (app.isPackaged) {
+        win.webContents.on('before-input-event', (event, input) => {
+            const key = input.key.toUpperCase();
+            if (
+                key === 'F12' ||
+                (input.control && input.shift && (key === 'I' || key === 'J' || key === 'C')) ||
+                (input.control && key === 'U')
+            ) {
+                event.preventDefault();
+            }
+        });
+    }
 
     win.setMenuBarVisibility(false);
 
