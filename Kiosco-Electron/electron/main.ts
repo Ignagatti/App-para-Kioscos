@@ -1,7 +1,8 @@
 import { app, BrowserWindow, ipcMain } from 'electron';
 import path from 'path';
 import { dbService, initDb, db } from './db';
-import { evaluateLocalLicense, activateLicense, refreshLicenseFromServer, getMachineHwid } from './license';
+import { evaluateLocalLicense, activateLicense, refreshLicenseFromServer, getMachineHwid, importOfflineLicenseFile } from './license';
+import { exportSessionReportPdf, exportStatsReportPdf } from './pdfReport';
 import https from 'https';
 
 let mainWindow: BrowserWindow | null = null;
@@ -215,3 +216,8 @@ ipcMain.handle('license:getStatus', () => evaluateLocalLicense());
 ipcMain.handle('license:getHwid', () => getMachineHwid());
 ipcMain.handle('license:activate', (_, codigo: string) => activateLicense(codigo));
 ipcMain.handle('license:refresh', () => refreshLicenseFromServer(true));
+ipcMain.handle('license:importOffline', () => importOfflineLicenseFile());
+
+// ── Exportación PDF Formal A4 ──
+ipcMain.handle('pdf:exportSession', (_, data) => exportSessionReportPdf(data.session, data.fullDetail));
+ipcMain.handle('pdf:exportStats', (_, data) => exportStatsReportPdf(data));

@@ -5,7 +5,7 @@ import path from 'path';
 import https from 'https';
 import http from 'http';
 import { execFileSync } from 'child_process';
-import { app } from 'electron';
+import { app, dialog } from 'electron';
 
 // ═══════════════════════════════════════════════════════════════════════════
 // CONFIGURACIÓN DEL SERVIDOR DE LICENCIAS (Cloudflare Worker)
@@ -405,4 +405,48 @@ export async function refreshLicenseFromServer(force = false): Promise<LicenseSt
     }
 
     return evaluateLocalLicense();
+}
+
+export async function importOfflineLicenseFile(): Promise<{ ok: boolean; canceled?: boolean; status: LicenseStatus; error?: string }> {
+    const pick = await dialog.showOpenDialog({
+        title: 'Seleccionar archivo de licencia offline (.lic)',
+        properties: ['openFile'],
+        filters: [{ name: 'Licencia Kiosco Go', extensions: ['lic', 'json'] }],
+    });
+
+    if (pick.canceled || !pick.filePaths || pick.filePaths.length === 0) {
+        return { ok: false, canceled: true, status: evaluateLocalLicense() };
+    }
+
+    try {
+        const raw = fs.readFileSync(pick.filePaths[0], 'utf8');
+        const parsedFile = JSON.parse(raw) as { payload?: string; signature?: string; serverTime?: number };
+        if (!parsedFile.payload || !parsedFile.signature) {
+            return { ok: false, status: evaluateLocalLicense(), error: 'El archivo seleccionado no es una licencia válida.' };
+        }
+
+        if (!verifyEd25519(parsedFile.payload, parsedFile.signature, getPublicKeyPem())) {
+            return { ok: false, status: evaluateLocalLicense(), error: 'La firma criptográfica del archivo es inválida o fue modificada.' };
+        }
+
+        const payloadObj = JSON.parse(parsedFile.payload) as LicensePayload;
+        const hwid = getMachineHwid();
+        if (payloadObj.hwid !== hwid) {
+            return { ok: false, status: evaluateLocalLicense(), error: 'Esta licencia offline fue emitida para otra computadora (HWID distinto).' };
+        }
+        if (payloadObj.estado === 'SUSPENDIDA') {
+            return { ok: false, status: evaluateLocalLicense(), error: 'La licencia contenida en este archivo está suspendida.' };
+        }
+
+        const nowRef = Math.max(Date.now(), typeof parsedFile.serverTime === 'number' ? parsedFile.serverTime : 0);
+        writeStoredLicense(parsedFile.payload, parsedFile.signature, nowRef, nowRef);
+        const status = evaluateLocalLicense(nowRef);
+        return { ok: status.allowed, status, error: status.allowed ? undefined : status.message };
+    } catch (err: any) {
+        return {
+            ok: false,
+            status: evaluateLocalLicense(),
+            error: err?.message || 'No se pudo leer el archivo de licencia.',
+        };
+    }
 }

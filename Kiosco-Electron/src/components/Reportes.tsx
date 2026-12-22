@@ -1,7 +1,7 @@
 import { useState, useEffect } from 'react';
 import {
     Calendar, Trash2, Package, Receipt, ArrowUpDown,
-    X, Search, ChevronDown, ChevronUp, Clock
+    X, Search, ChevronDown, ChevronUp, Clock, FileDown
 } from 'lucide-react';
 import Swal from 'sweetalert2';
 import withReactContent from 'sweetalert2-react-content';
@@ -43,6 +43,35 @@ export default function Reportes() {
     const [modalTab, setModalTab] = useState<'productos' | 'tickets' | 'movimientos'>('productos');
     const [productSearch, setProductSearch] = useState('');
     const [expandedSaleId, setExpandedSaleId] = useState<number | null>(null);
+    const [exportingPdf, setExportingPdf] = useState(false);
+
+    const handleExportSessionPdf = async () => {
+        if (!selectedSession || !sessionFull || !window.api.pdf) return;
+        setExportingPdf(true);
+        try {
+            const res = await window.api.pdf.exportSession({
+                session: selectedSession,
+                fullDetail: sessionFull,
+            });
+            if (res.ok) {
+                MySwal.fire({
+                    icon: 'success',
+                    title: 'PDF guardado',
+                    text: 'El informe formal del cierre se descargó correctamente.',
+                    background: 'var(--bg-card)',
+                    color: 'var(--text-primary)',
+                    timer: 1800,
+                    showConfirmButton: false,
+                });
+            } else if (!res.canceled) {
+                MySwal.fire('Error', res.error || 'No se pudo generar el PDF.', 'error');
+            }
+        } catch (err: any) {
+            MySwal.fire('Error', err?.message || 'No se pudo generar el PDF.', 'error');
+        } finally {
+            setExportingPdf(false);
+        }
+    };
 
     useEffect(() => {
         loadData();
@@ -468,13 +497,24 @@ export default function Reportes() {
                                     </span>
                                 </div>
                             </div>
-                            <button
-                                className="btn"
-                                onClick={() => setSelectedSession(null)}
-                                style={{ backgroundColor: 'transparent', border: '1px solid var(--border)', color: 'var(--text-secondary)', padding: '8px' }}
-                            >
-                                <X size={20} />
-                            </button>
+                            <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                                <button
+                                    className="btn btn-primary"
+                                    onClick={handleExportSessionPdf}
+                                    disabled={exportingPdf || loadingModal || !sessionFull}
+                                    style={{ display: 'flex', alignItems: 'center', gap: '6px', padding: '8px 14px', fontSize: '0.85rem' }}
+                                >
+                                    <FileDown size={16} />
+                                    {exportingPdf ? 'Generando...' : 'Descargar PDF'}
+                                </button>
+                                <button
+                                    className="btn"
+                                    onClick={() => setSelectedSession(null)}
+                                    style={{ backgroundColor: 'transparent', border: '1px solid var(--border)', color: 'var(--text-secondary)', padding: '8px' }}
+                                >
+                                    <X size={20} />
+                                </button>
+                            </div>
                         </div>
 
                         {/* Tarjetas de Desglose Financiero del Turno */}

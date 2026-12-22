@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Lock, KeyRound, RefreshCw, ShieldAlert, Copy, Check } from 'lucide-react';
+import { Lock, KeyRound, RefreshCw, ShieldAlert, Copy, Check, FileKey2 } from 'lucide-react';
 import type { LicenseStatus } from '../types/electron';
 
 interface LicenseGateProps {
@@ -59,6 +59,24 @@ export default function LicenseGate({ status, onUpdated }: LicenseGateProps) {
         navigator.clipboard?.writeText(status.hwid).catch(() => {});
         setCopied(true);
         setTimeout(() => setCopied(false), 1800);
+    };
+
+    const handleImportOffline = async () => {
+        if (!window.api.license?.importOffline) return;
+        setLoading(true);
+        setError(null);
+        try {
+            const res = await window.api.license.importOffline();
+            if (res.canceled) return;
+            onUpdated(res.status);
+            if (!res.ok) {
+                setError(res.error || 'El archivo de licencia offline no es válido.');
+            }
+        } catch (err: any) {
+            setError(err?.message || 'Error al importar el archivo de licencia.');
+        } finally {
+            setLoading(false);
+        }
     };
 
     const titleMap: Record<LicenseStatus['status'], string> = {
@@ -214,8 +232,33 @@ export default function LicenseGate({ status, onUpdated }: LicenseGateProps) {
                     </div>
                 )}
 
+                <div style={{ marginTop: '14px' }}>
+                    <button
+                        type="button"
+                        onClick={handleImportOffline}
+                        disabled={loading}
+                        className="btn"
+                        style={{
+                            width: '100%',
+                            padding: '10px 14px',
+                            fontSize: '0.85rem',
+                            backgroundColor: 'transparent',
+                            border: '1px solid var(--border)',
+                            color: 'var(--text-secondary)',
+                            borderRadius: '10px',
+                            display: 'flex',
+                            alignItems: 'center',
+                            justifyContent: 'center',
+                            gap: '7px',
+                        }}
+                    >
+                        <FileKey2 size={16} />
+                        Cargar archivo de licencia offline (.lic)
+                    </button>
+                </div>
+
                 <div style={{
-                    marginTop: '22px',
+                    marginTop: '20px',
                     paddingTop: '16px',
                     borderTop: '1px solid var(--border)',
                     display: 'flex',

@@ -2,8 +2,12 @@ import { useState, useEffect } from 'react';
 import {
     TrendingUp, TrendingDown, ShoppingCart, DollarSign,
     Clock, AlertTriangle, CreditCard, Tag, Award,
-    Calendar, Package, Layers
+    Calendar, Package, Layers, FileDown
 } from 'lucide-react';
+import Swal from 'sweetalert2';
+import withReactContent from 'sweetalert2-react-content';
+
+const MySwal = withReactContent(Swal);
 import type {
     StatsResumen, TopProducto, StatsMetodoPago,
     StatsCategoria, StatsHoraPico, ProductoBajoStock, StatsPorDia
@@ -53,6 +57,40 @@ export default function Estadisticas() {
     const [horaPico, setHoraPico]           = useState<StatsHoraPico[]>([]);
     const [bajoStock, setBajoStock]         = useState<ProductoBajoStock[]>([]);
     const [loading, setLoading]             = useState(true);
+    const [exportingPdf, setExportingPdf]   = useState(false);
+
+    const handleExportStatsPdf = async () => {
+        if (!window.api.pdf) return;
+        setExportingPdf(true);
+        try {
+            const periodLabel = PERIODS.find(p => p.key === period)?.label || period;
+            const res = await window.api.pdf.exportStats({
+                periodLabel,
+                resumen,
+                topProductos: sortedTop,
+                categorias,
+                metodoPago,
+                bajoStock,
+            });
+            if (res.ok) {
+                MySwal.fire({
+                    icon: 'success',
+                    title: 'PDF guardado',
+                    text: 'El informe formal de estadísticas se descargó correctamente.',
+                    background: 'var(--bg-card)',
+                    color: 'var(--text-primary)',
+                    timer: 1800,
+                    showConfirmButton: false,
+                });
+            } else if (!res.canceled) {
+                MySwal.fire('Error', res.error || 'No se pudo generar el PDF.', 'error');
+            }
+        } catch (err: any) {
+            MySwal.fire('Error', err?.message || 'No se pudo generar el PDF.', 'error');
+        } finally {
+            setExportingPdf(false);
+        }
+    };
 
     useEffect(() => { loadStats(); }, [period]);
 
@@ -195,8 +233,19 @@ export default function Estadisticas() {
                     ))}
                 </div>
 
-                <div style={{ fontSize: '0.82rem', color: 'var(--text-secondary)' }}>
-                    {diasActivos} {diasActivos === 1 ? 'día con ventas' : 'días con ventas'} en el período
+                <div style={{ display: 'flex', alignItems: 'center', gap: '12px', flexWrap: 'wrap' }}>
+                    <span style={{ fontSize: '0.82rem', color: 'var(--text-secondary)' }}>
+                        {diasActivos} {diasActivos === 1 ? 'día con ventas' : 'días con ventas'} en el período
+                    </span>
+                    <button
+                        className="btn btn-primary"
+                        onClick={handleExportStatsPdf}
+                        disabled={exportingPdf}
+                        style={{ display: 'flex', alignItems: 'center', gap: '6px', padding: '8px 14px', fontSize: '0.84rem' }}
+                    >
+                        <FileDown size={16} />
+                        {exportingPdf ? 'Generando...' : 'Descargar PDF'}
+                    </button>
                 </div>
             </div>
 

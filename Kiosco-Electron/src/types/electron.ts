@@ -266,7 +266,19 @@ export interface ElectronAPI {
         getHwid: () => Promise<string>;
         activate: (codigo: string) => Promise<{ ok: boolean; status: LicenseStatus; error?: string }>;
         refresh: () => Promise<LicenseStatus>;
+        importOffline?: () => Promise<{ ok: boolean; canceled?: boolean; status: LicenseStatus; error?: string }>;
         onStatusChange?: (cb: (status: LicenseStatus) => void) => () => void;
+    };
+    pdf?: {
+        exportSession: (data: { session: ReportDetail; fullDetail: SessionFullDetail }) => Promise<{ ok: boolean; canceled?: boolean; filePath?: string; error?: string }>;
+        exportStats: (data: {
+            periodLabel: string;
+            resumen: StatsResumen | null;
+            topProductos: TopProducto[];
+            categorias: StatsCategoria[];
+            metodoPago: StatsMetodoPago[];
+            bajoStock: ProductoBajoStock[];
+        }) => Promise<{ ok: boolean; canceled?: boolean; filePath?: string; error?: string }>;
     };
 }
 

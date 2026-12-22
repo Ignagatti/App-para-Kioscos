@@ -344,6 +344,27 @@ export default {
                 return json({ ok: true });
             }
 
+            const offlineMatch = pathname.match(/^\/api\/admin\/licenses\/(\d+)\/offline-file$/);
+            if (req.method === 'GET' && offlineMatch) {
+                const id = Number(offlineMatch[1]);
+                const row = await env.DB.prepare('SELECT * FROM licencias WHERE id = ?').bind(id).first<LicenseRow>();
+                if (!row) return json({ ok: false, error: 'Licencia no encontrada.' }, 404);
+                if (!row.hwid) {
+                    return json({ ok: false, error: 'Esta licencia aún no tiene HWID vinculado. Pegá el HWID de la PC al crearla o activala primero.' }, 400);
+                }
+                const signed = await buildSignedToken(row, env);
+                const slug = (row.nombre_kiosco || 'kiosco').toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_|_$/g, '').slice(0, 30) || 'kiosco';
+                return json({
+                    ok: true,
+                    filename: `licencia_${slug}_${row.vence_el}.lic`,
+                    content: JSON.stringify({
+                        payload: signed.license.payload,
+                        signature: signed.license.signature,
+                        serverTime: signed.serverTime,
+                    }, null, 2),
+                });
+            }
+
             const deleteMatch = pathname.match(/^\/api\/admin\/licenses\/(\d+)$/);
             if (req.method === 'DELETE' && deleteMatch) {
                 const id = Number(deleteMatch[1]);
@@ -539,6 +560,7 @@ const ADMIN_HTML = `<!DOCTYPE html>
           '<div class="actions">' +
             '<button onclick="renew(' + l.id + ', 30)">+1 Mes</button>' +
             '<button class="sec" onclick="renew(' + l.id + ', 15)">+15 Días</button>' +
+            (l.hwid ? '<button class="sec" onclick="downloadOffline(' + l.id + ')">Offline (.lic)</button>' : '') +
             '<button class="warn" onclick="toggle(' + l.id + ')">' + (l.estado === 'SUSPENDIDA' ? 'Reactivar' : 'Suspender') + '</button>' +
             '<button class="sec" onclick="resetHwid(' + l.id + ')">Cambiar PC</button>' +
             '<button class="danger" onclick="del(' + l.id + ')">Eliminar</button>' +
@@ -590,6 +612,23 @@ const ADMIN_HTML = `<!DOCTYPE html>
       if (!confirm('¿Desvincular esta PC para activar el mismo código en otra computadora?')) return;
       await api('/api/admin/licenses/' + id + '/reset-hwid', { method: 'POST' });
       loadLicenses();
+    }
+
+    async function downloadOffline(id) {
+      try {
+        const res = await api('/api/admin/licenses/' + id + '/offline-file');
+        const blob = new Blob([res.content], { type: 'application/json' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = res.filename || 'licencia_kioscogo.lic';
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        URL.revokeObjectURL(url);
+      } catch (e) {
+        alert(e.message || 'No se pudo generar el archivo offline');
+      }
     }
 
     async function del(id) {

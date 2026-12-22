@@ -53,10 +53,15 @@ contextBridge.exposeInMainWorld('api', {
         getHwid: () => ipcRenderer.invoke('license:getHwid'),
         activate: (codigo: string) => ipcRenderer.invoke('license:activate', codigo),
         refresh: () => ipcRenderer.invoke('license:refresh'),
+        importOffline: () => ipcRenderer.invoke('license:importOffline'),
         onStatusChange: (cb: (status: any) => void) => {
             const listener = (_event: any, status: any) => cb(status);
             ipcRenderer.on('license:updated', listener);
             return () => ipcRenderer.removeListener('license:updated', listener);
         },
+    },
+    pdf: {
+        exportSession: (data: any) => ipcRenderer.invoke('pdf:exportSession', data),
+        exportStats: (data: any) => ipcRenderer.invoke('pdf:exportStats', data),
     },
 });
