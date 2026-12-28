@@ -199,6 +199,7 @@ export interface LicenseStatus {
     allowed: boolean;
     mode: 'production' | 'dev';
     hwid: string;
+    hostname?: string;
     kiosco?: string;
     venceEl?: string;
     daysRemaining?: number;

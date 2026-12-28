@@ -30,6 +30,7 @@ export interface LicenseStatus {
     allowed: boolean;
     mode: 'production' | 'dev';
     hwid: string;
+    hostname?: string;
     kiosco?: string;
     venceEl?: string;
     daysRemaining?: number;
@@ -188,6 +189,7 @@ function postJson(urlStr: string, bodyObj: Record<string, unknown>, timeoutMs = 
 
 export function evaluateLocalLicense(nowOverrideMs?: number): LicenseStatus {
     const hwid = getMachineHwid();
+    const hostname = os.hostname();
 
     // En desarrollo local (sin configurar claves ni forzar licencia), no bloquea el flujo de trabajo
     if (!app.isPackaged && process.env.ENFORCE_LICENSE !== 'true' && !isConfigured()) {
@@ -196,6 +198,7 @@ export function evaluateLocalLicense(nowOverrideMs?: number): LicenseStatus {
             allowed: true,
             mode: 'dev',
             hwid,
+            hostname,
             kiosco: 'Modo Desarrollo',
             venceEl: 'Sin vencimiento',
             daysRemaining: 999,
@@ -210,7 +213,8 @@ export function evaluateLocalLicense(nowOverrideMs?: number): LicenseStatus {
             allowed: false,
             mode: 'production',
             hwid,
-            message: 'Esta computadora todavía no fue activada. Ingresá el código de activación provisto en la instalación.',
+            hostname,
+            message: 'Esta computadora todavía no fue activada. Escaneá el QR desde tu celular en /admin o ingresá un código de activación.',
         };
     }
 
@@ -221,6 +225,7 @@ export function evaluateLocalLicense(nowOverrideMs?: number): LicenseStatus {
             allowed: false,
             mode: 'production',
             hwid,
+            hostname,
             message: 'La firma de la licencia local es inválida o fue alterada.',
         };
     }
@@ -234,6 +239,7 @@ export function evaluateLocalLicense(nowOverrideMs?: number): LicenseStatus {
             allowed: false,
             mode: 'production',
             hwid,
+            hostname,
             message: 'Archivo de licencia corrupto.',
         };
     }
@@ -244,8 +250,9 @@ export function evaluateLocalLicense(nowOverrideMs?: number): LicenseStatus {
             allowed: false,
             mode: 'production',
             hwid,
+            hostname,
             kiosco: parsed.kiosco,
-            message: 'Esta licencia pertenece a otra computadora. Contactá a soporte técnico para autorizar este equipo.',
+            message: 'Esta licencia pertenece a otra computadora. Escaneá este QR desde /admin para vincular este equipo.',
         };
     }
 
@@ -255,6 +262,7 @@ export function evaluateLocalLicense(nowOverrideMs?: number): LicenseStatus {
             allowed: false,
             mode: 'production',
             hwid,
+            hostname,
             kiosco: parsed.kiosco,
             venceEl: parsed.venceEl,
             message: 'La licencia de este comercio se encuentra suspendida. Contactá a soporte para reactivarla.',
@@ -271,6 +279,7 @@ export function evaluateLocalLicense(nowOverrideMs?: number): LicenseStatus {
             allowed: false,
             mode: 'production',
             hwid,
+            hostname,
             kiosco: parsed.kiosco,
             venceEl: parsed.venceEl,
             message: 'Se detectó un cambio hacia atrás en la fecha/hora de Windows. Corregí el reloj y tocá "Verificar ahora".',
@@ -293,6 +302,7 @@ export function evaluateLocalLicense(nowOverrideMs?: number): LicenseStatus {
             allowed: false,
             mode: 'production',
             hwid,
+            hostname,
             kiosco: parsed.kiosco,
             venceEl: parsed.venceEl,
             daysRemaining: 0,
@@ -306,6 +316,7 @@ export function evaluateLocalLicense(nowOverrideMs?: number): LicenseStatus {
         allowed: true,
         mode: 'production',
         hwid,
+        hostname,
         kiosco: parsed.kiosco,
         venceEl: parsed.venceEl,
         daysRemaining,

@@ -1,4 +1,5 @@
 import qrcode from 'qrcode-generator';
+import jsQrSource from './vendor/jsqr.txt';
 
 export interface Env {
     DB: D1Database;
@@ -166,13 +167,24 @@ export default {
             return new Response(null, { status: 204, headers: { ...SECURITY_HEADERS, ...PUBLIC_CORS } });
         }
 
+        // ── jsQR local (same-origin, sin CDN externo) ──
+        if (req.method === 'GET' && pathname === '/vendor/jsqr.js') {
+            return new Response(jsQrSource, {
+                headers: {
+                    'Content-Type': 'application/javascript; charset=utf-8',
+                    'Cache-Control': 'public, max-age=86400',
+                    ...SECURITY_HEADERS,
+                },
+            });
+        }
+
         // ── Panel de Administración Web (móvil/PC) ──
         if (req.method === 'GET' && (pathname === '/' || pathname === '/admin')) {
             return new Response(ADMIN_HTML, {
                 headers: {
                     'Content-Type': 'text/html; charset=utf-8',
-                    'Cache-Control': 'public, max-age=3600',
-                    'Content-Security-Policy': "default-src 'self'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'self'; frame-ancestors 'none'; base-uri 'self';",
+                    'Cache-Control': 'public, max-age=300',
+                    'Content-Security-Policy': "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'self'; media-src 'self' blob:; frame-ancestors 'none'; base-uri 'self';",
                     ...SECURITY_HEADERS,
                 },
             });
@@ -183,7 +195,7 @@ export default {
             return json({ ok: true, serverTime: Date.now() }, 200, true);
         }
 
-        // ── Activar PC (presencial con código de activación) ──
+        // ── Activar PC (con código manual) ──
         if (req.method === 'POST' && pathname === '/api/activate') {
             try {
                 const body = await req.json() as { codigo?: string; hwid?: string; hostname?: string };
@@ -289,11 +301,12 @@ export default {
             }
 
             if (req.method === 'POST' && pathname === '/api/admin/licenses') {
-                const body = await req.json() as { nombre_kiosco?: string; telefono?: string; dias?: number; notas?: string; hwid?: string };
+                const body = await req.json() as { nombre_kiosco?: string; telefono?: string; dias?: number; notas?: string; hwid?: string; hostname?: string };
                 const nombre = (body.nombre_kiosco || '').trim().slice(0, 80);
                 const telefono = (body.telefono || '').trim().slice(0, 30);
                 const notas = (body.notas || '').trim().slice(0, 200);
                 const hwidRaw = (body.hwid || '').trim().toUpperCase();
+                const hostnameRaw = (body.hostname || '').trim().slice(0, 80);
                 const dias = Math.max(1, Math.min(3650, Math.floor(Number(body.dias) || 30)));
 
                 if (!nombre) return json({ ok: false, error: 'El nombre del kiosco es obligatorio.' }, 400);
@@ -301,13 +314,22 @@ export default {
                     return json({ ok: false, error: 'El HWID ingresado no tiene un formato válido.' }, 400);
                 }
 
+                if (hwidRaw) {
+                    const existing = await env.DB.prepare('SELECT id, nombre_kiosco FROM licencias WHERE hwid = ?')
+                        .bind(hwidRaw)
+                        .first<{ id: number; nombre_kiosco: string }>();
+                    if (existing) {
+                        return json({ ok: false, error: `Esta PC ya está registrada como "${existing.nombre_kiosco}".` }, 409);
+                    }
+                }
+
                 const codigo = generateActivationCode();
                 const venceEl = addDaysIso(null, dias);
                 const estadoInicial = hwidRaw ? 'ACTIVA' : 'PENDIENTE';
 
                 const res = await env.DB.prepare(
-                    'INSERT INTO licencias (codigo_activacion, nombre_kiosco, telefono, hwid, estado, vence_el, notas) VALUES (?, ?, ?, ?, ?, ?, ?)'
-                ).bind(codigo, nombre, telefono, hwidRaw || null, estadoInicial, venceEl, notas).run();
+                    'INSERT INTO licencias (codigo_activacion, nombre_kiosco, telefono, hwid, hostname, estado, vence_el, notas) VALUES (?, ?, ?, ?, ?, ?, ?, ?)'
+                ).bind(codigo, nombre, telefono, hwidRaw || null, hostnameRaw || null, estadoInicial, venceEl, notas).run();
 
                 return json({
                     ok: true,
@@ -372,7 +394,7 @@ export default {
                 const row = await env.DB.prepare('SELECT * FROM licencias WHERE id = ?').bind(id).first<LicenseRow>();
                 if (!row) return json({ ok: false, error: 'Licencia no encontrada.' }, 404);
                 if (!row.hwid) {
-                    return json({ ok: false, error: 'Esta licencia aún no tiene HWID vinculado. Pegá el HWID de la PC al crearla o activala primero.' }, 400);
+                    return json({ ok: false, error: 'Esta licencia aún no tiene HWID vinculado. Escaneá el QR de la PC o activala primero.' }, 400);
                 }
                 const signed = await buildSignedToken(row, env);
                 const slug = (row.nombre_kiosco || 'kiosco').toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_|_$/g, '').slice(0, 30) || 'kiosco';
@@ -420,6 +442,7 @@ const ADMIN_HTML = `<!DOCTYPE html>
     button:active { opacity: 0.85; transform: scale(0.99); }
     button.sec { background: transparent; border: 1px solid var(--border); color: var(--text); }
     button.danger { background: rgba(196,77,77,.18); color: #f08080; border: 1px solid var(--danger); }
+    button.danger-solid { background: var(--danger); color: #fff; }
     button.warn { background: rgba(212,140,53,.18); color: #f0b76a; border: 1px solid var(--warn); }
     .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 10px; }
     .stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-bottom: 14px; }
@@ -435,12 +458,26 @@ const ADMIN_HTML = `<!DOCTYPE html>
     .code-wrap { display: inline-flex; align-items: center; gap: 6px; flex-wrap: wrap; }
     .code { font-family: monospace; background: #0a0c0b; padding: 5px 9px; border-radius: 6px; color: var(--primary-l); font-weight: 700; font-size: 0.92rem; }
     .copy-btn { min-height: 30px; padding: 4px 9px; font-size: 0.78rem; background: var(--card); border: 1px solid var(--border); color: var(--text); }
-    .qr-overlay { position: fixed; inset: 0; background: rgba(0,0,0,0.82); display: none; align-items: center; justify-content: center; padding: 16px; z-index: 999; }
-    .qr-card { background: #fff; color: #111; border-radius: 18px; padding: 22px; width: 100%; max-width: 340px; text-align: center; box-shadow: 0 20px 50px rgba(0,0,0,0.6); }
-    .qr-box svg { width: 230px; height: 230px; max-width: 100%; display: block; margin: 10px auto; }
-    .actions { display: grid; grid-template-columns: repeat(auto-fit, minmax(110px, 1fr)); gap: 7px; margin-top: 12px; }
+    .actions { display: grid; grid-template-columns: repeat(auto-fit, minmax(108px, 1fr)); gap: 7px; margin-top: 12px; }
     .actions button { min-height: 40px; padding: 8px 10px; font-size: 0.84rem; }
     .muted { color: var(--muted); font-size: 0.82rem; }
+    .scan-cta { width: 100%; padding: 14px; font-size: 1.02rem; background: linear-gradient(135deg, #2d7a5f, #1f5c47); border-radius: 12px; margin-bottom: 14px; display: flex; align-items: center; justify-content: center; gap: 8px; box-shadow: 0 6px 20px rgba(45,122,95,0.28); }
+    .modal-overlay { position: fixed; inset: 0; background: rgba(0,0,0,0.8); display: none; align-items: center; justify-content: center; padding: 16px; z-index: 1000; backdrop-filter: blur(4px); }
+    .modal-overlay.open { display: flex; }
+    .modal-card { background: var(--card); border: 1px solid var(--border); border-radius: 18px; padding: 22px; width: 100%; max-width: 420px; max-height: 92vh; overflow-y: auto; box-shadow: 0 24px 60px rgba(0,0,0,0.65); }
+    .modal-card h3 { margin: 0 0 8px; font-size: 1.15rem; }
+    .modal-btns { display: flex; gap: 10px; margin-top: 16px; }
+    .modal-btns button { flex: 1; }
+    .chips { display: flex; gap: 6px; flex-wrap: wrap; margin: 10px 0; }
+    .chip { min-height: 34px; padding: 5px 11px; font-size: 0.82rem; background: var(--bg); border: 1px solid var(--border); color: var(--text); border-radius: 99px; }
+    .video-wrap { position: relative; width: 100%; aspect-ratio: 1 / 1; background: #000; border-radius: 14px; overflow: hidden; margin: 12px 0; border: 2px solid var(--primary); }
+    .video-wrap video { width: 100%; height: 100%; object-fit: cover; display: block; }
+    .scan-frame { position: absolute; inset: 18%; border: 2px solid var(--primary-l); border-radius: 12px; box-shadow: 0 0 0 9999px rgba(0,0,0,0.42); pointer-events: none; }
+    .qr-white { background: #fff; color: #111; border-radius: 14px; padding: 16px; text-align: center; margin: 12px 0; }
+    .qr-white svg { width: 220px; height: 220px; max-width: 100%; display: block; margin: 0 auto; }
+    .toast { position: fixed; bottom: 20px; left: 50%; transform: translateX(-50%) translateY(90px); background: #1f2b27; color: #eef2f0; border: 1px solid var(--primary); padding: 12px 18px; border-radius: 12px; font-size: 0.9rem; font-weight: 600; box-shadow: 0 12px 30px rgba(0,0,0,0.5); z-index: 2000; transition: transform 0.25s ease, opacity 0.25s ease; opacity: 0; max-width: 92vw; text-align: center; }
+    .toast.show { transform: translateX(-50%) translateY(0); opacity: 1; }
+    .toast.err { background: #2c1a1a; border-color: var(--danger); color: #ffb3b3; }
     @media (max-width: 520px) {
       body { padding: 10px; }
       .card { padding: 13px; }
@@ -462,9 +499,14 @@ const ADMIN_HTML = `<!DOCTYPE html>
         <input id="secretInput" type="password" autocomplete="current-password" placeholder="Clave maestra..." onkeydown="if(event.key==='Enter') login()" />
         <button onclick="login()">Entrar</button>
       </div>
+      <div id="loginErr" style="color:#f08080;font-size:0.84rem;margin-top:8px;display:none"></div>
     </div>
 
     <div id="appBox" style="display:none">
+      <button class="scan-cta" onclick="openScanner()">
+        📷 Escanear QR de PC y Activar
+      </button>
+
       <div class="stats">
         <div class="stat"><span>Activos</span><b id="stActivos" style="color:var(--primary-l)">0</b></div>
         <div class="stat"><span>Pendientes</span><b id="stPendientes" style="color:#f0b76a">0</b></div>
@@ -472,13 +514,13 @@ const ADMIN_HTML = `<!DOCTYPE html>
       </div>
 
       <div class="card">
-        <h3 style="margin:0 0 12px;font-size:1rem">+ Nuevo Kiosco</h3>
+        <h3 style="margin:0 0 12px;font-size:1rem">+ Nuevo Kiosco (Manual)</h3>
         <div class="grid">
           <input id="kNombre" maxlength="80" placeholder="Nombre del kiosco *" />
           <input id="kTel" maxlength="30" inputmode="tel" placeholder="WhatsApp / Teléfono" />
-          <input id="kHwid" maxlength="64" placeholder="HWID de PC (opcional, para re-vincular)" />
-          <input id="kDias" type="number" min="1" max="3650" value="30" inputmode="numeric" placeholder="Días (ej: 15, 30, 90)" />
-          <button onclick="createLicense()">Generar Código</button>
+          <input id="kHwid" maxlength="64" placeholder="HWID de PC (opcional)" />
+          <input id="kDias" type="number" min="1" max="3650" value="30" inputmode="numeric" placeholder="Días (ej: 30)" />
+          <button onclick="createLicenseManual()">Generar Código</button>
         </div>
       </div>
 
@@ -493,20 +535,139 @@ const ADMIN_HTML = `<!DOCTYPE html>
     </div>
   </div>
 
-  <div id="qrModal" class="qr-overlay" onclick="closeQr()">
-    <div class="qr-card" onclick="event.stopPropagation()">
-      <div id="qrTitle" style="font-weight:800;font-size:1.05rem;margin-bottom:4px"></div>
-      <div style="font-size:0.8rem;color:#555;margin-bottom:6px">Escaneá con el lector USB en la pantalla de activación</div>
-      <div id="qrBox" class="qr-box"></div>
-      <div id="qrCodeText" style="font-family:monospace;font-weight:800;font-size:1.1rem;letter-spacing:1px;margin:8px 0 14px;color:#111"></div>
-      <button onclick="closeQr()" style="width:100%;background:#236b52">Cerrar</button>
+  <!-- Modal 1: Escáner de Cámara QR -->
+  <div id="scanModal" class="modal-overlay" onclick="closeScanner()">
+    <div class="modal-card" onclick="event.stopPropagation()">
+      <h3>📷 Escanear QR de Kiosco Go</h3>
+      <p class="muted" style="margin:0">Apuntá la cámara al código QR que aparece en la pantalla de la PC del kiosco.</p>
+      <div class="video-wrap">
+        <video id="scanVideo" playsinline muted></video>
+        <div class="scan-frame"></div>
+      </div>
+      <canvas id="scanCanvas" style="display:none"></canvas>
+      <div id="scanStatus" class="muted" style="text-align:center">Iniciando cámara trasera...</div>
+      <div class="modal-btns">
+        <button class="sec" onclick="closeScanner()">Cancelar</button>
+      </div>
     </div>
   </div>
 
+  <!-- Modal 2: Vincular PC Escaneada -->
+  <div id="linkModal" class="modal-overlay" onclick="closeModal('linkModal')">
+    <div class="modal-card" onclick="event.stopPropagation()">
+      <h3>✅ PC Detectada — Vincular</h3>
+      <div class="item" style="margin:10px 0 14px;padding:10px 12px">
+        <div class="muted">Equipo: <strong id="linkHost" style="color:var(--text)">-</strong></div>
+        <div class="muted" style="margin-top:4px;font-family:monospace;font-size:0.78rem">HWID: <span id="linkHwid" style="color:var(--primary-l)"></span></div>
+      </div>
+      <div style="display:flex;flex-direction:column;gap:10px">
+        <input id="linkNombre" maxlength="80" placeholder="Nombre del kiosco *" />
+        <input id="linkTel" maxlength="30" inputmode="tel" placeholder="WhatsApp / Teléfono (opcional)" />
+        <div>
+          <div class="muted" style="margin-bottom:4px">Duración en días:</div>
+          <input id="linkDias" type="number" min="1" max="3650" value="30" inputmode="numeric" />
+          <div class="chips">
+            <button type="button" class="chip" onclick="document.getElementById('linkDias').value=15">15 días</button>
+            <button type="button" class="chip" onclick="document.getElementById('linkDias').value=30">30 días</button>
+            <button type="button" class="chip" onclick="document.getElementById('linkDias').value=90">90 días</button>
+            <button type="button" class="chip" onclick="document.getElementById('linkDias').value=365">1 año</button>
+          </div>
+        </div>
+      </div>
+      <div class="modal-btns">
+        <button class="sec" onclick="closeModal('linkModal')">Cancelar</button>
+        <button onclick="confirmLinkPc()">Activar PC</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal 3: Sumar Días Personalizados -->
+  <div id="daysModal" class="modal-overlay" onclick="closeModal('daysModal')">
+    <div class="modal-card" onclick="event.stopPropagation()">
+      <h3 id="daysTitle">Sumar días</h3>
+      <p class="muted" style="margin:0 0 10px">Elegí cuántos días querés agregar al vencimiento:</p>
+      <input id="daysInput" type="number" min="1" max="3650" value="30" inputmode="numeric" />
+      <div class="chips">
+        <button type="button" class="chip" onclick="document.getElementById('daysInput').value=7">+7</button>
+        <button type="button" class="chip" onclick="document.getElementById('daysInput').value=15">+15</button>
+        <button type="button" class="chip" onclick="document.getElementById('daysInput').value=30">+30</button>
+        <button type="button" class="chip" onclick="document.getElementById('daysInput').value=60">+60</button>
+        <button type="button" class="chip" onclick="document.getElementById('daysInput').value=90">+90</button>
+        <button type="button" class="chip" onclick="document.getElementById('daysInput').value=365">+365</button>
+      </div>
+      <div class="modal-btns">
+        <button class="sec" onclick="closeModal('daysModal')">Cancelar</button>
+        <button onclick="confirmAddDays()">Confirmar</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal 4: Confirmación Propia -->
+  <div id="confirmModal" class="modal-overlay" onclick="closeModal('confirmModal')">
+    <div class="modal-card" onclick="event.stopPropagation()">
+      <h3 id="confirmTitle">Confirmar</h3>
+      <p id="confirmMsg" class="muted" style="margin:0 0 8px;line-height:1.5"></p>
+      <div class="modal-btns">
+        <button class="sec" onclick="closeModal('confirmModal')">Cancelar</button>
+        <button id="confirmOkBtn" class="danger-solid">Confirmar</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal 5: Ver Código / QR -->
+  <div id="qrModal" class="modal-overlay" onclick="closeModal('qrModal')">
+    <div class="modal-card" onclick="event.stopPropagation()">
+      <h3 id="qrTitle" style="text-align:center">Código de Activación</h3>
+      <div class="qr-white">
+        <div id="qrBox"></div>
+        <div id="qrCodeText" style="font-family:monospace;font-weight:800;font-size:1.1rem;letter-spacing:1px;margin-top:8px"></div>
+      </div>
+      <div class="modal-btns">
+        <button class="sec" onclick="copyCurrentQrCode()">Copiar código</button>
+        <button onclick="closeModal('qrModal')">Cerrar</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="toast" class="toast"></div>
+
+  <script src="/vendor/jsqr.js"></script>
   <script>
     let secret = sessionStorage.getItem('kp_admin_secret') || '';
     let allLicenses = [];
+    let daysTargetId = null;
+    let confirmAction = null;
+    let scanStream = null;
+    let scanRaf = null;
+    let scannedPc = { hwid: '', hostname: '' };
+    let toastTimer = null;
+
     if (secret) initApp();
+
+    function showToast(msg, isErr) {
+      const el = document.getElementById('toast');
+      el.textContent = msg;
+      el.className = 'toast show' + (isErr ? ' err' : '');
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => { el.className = 'toast'; }, 2800);
+    }
+
+    function openModal(id) { document.getElementById(id).classList.add('open'); }
+    function closeModal(id) { document.getElementById(id).classList.remove('open'); }
+
+    function askConfirm(title, msg, btnLabel, isDanger, onOk) {
+      document.getElementById('confirmTitle').textContent = title;
+      document.getElementById('confirmMsg').textContent = msg;
+      const okBtn = document.getElementById('confirmOkBtn');
+      okBtn.textContent = btnLabel || 'Confirmar';
+      okBtn.className = isDanger ? 'danger-solid' : '';
+      confirmAction = onOk;
+      okBtn.onclick = async () => {
+        closeModal('confirmModal');
+        if (confirmAction) await confirmAction();
+      };
+      openModal('confirmModal');
+    }
 
     async function api(path, opts = {}) {
       const res = await fetch(path, {
@@ -514,11 +675,13 @@ const ADMIN_HTML = `<!DOCTYPE html>
         headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + secret, ...(opts.headers || {}) }
       });
       const data = await res.json();
-      if (!res.ok) throw new Error(data.error || 'Error');
+      if (!res.ok) throw new Error(data.error || 'Error de servidor');
       return data;
     }
 
     async function login() {
+      const errEl = document.getElementById('loginErr');
+      errEl.style.display = 'none';
       secret = document.getElementById('secretInput').value.trim();
       if (!secret) return;
       try {
@@ -526,7 +689,8 @@ const ADMIN_HTML = `<!DOCTYPE html>
         sessionStorage.setItem('kp_admin_secret', secret);
         initApp();
       } catch (e) {
-        alert('Clave incorrecta');
+        errEl.textContent = 'Clave incorrecta. Intentá nuevamente.';
+        errEl.style.display = 'block';
         secret = '';
       }
     }
@@ -544,9 +708,13 @@ const ADMIN_HTML = `<!DOCTYPE html>
     }
 
     async function loadLicenses() {
-      const data = await api('/api/admin/licenses');
-      allLicenses = data.licenses || [];
-      renderList();
+      try {
+        const data = await api('/api/admin/licenses');
+        allLicenses = data.licenses || [];
+        renderList();
+      } catch (e) {
+        showToast(e.message || 'Error al cargar licencias', true);
+      }
     }
 
     function renderList() {
@@ -591,11 +759,11 @@ const ADMIN_HTML = `<!DOCTYPE html>
           '</div>' +
           '<div class="actions">' +
             '<button onclick="renew(' + l.id + ', 30)">+1 Mes</button>' +
-            '<button class="sec" onclick="renewCustom(' + l.id + ')">+ Días</button>' +
+            '<button class="sec" onclick="openDaysModal(' + l.id + ', \\'' + esc(l.nombre_kiosco) + '\\')">+ Días</button>' +
             (l.hwid ? '<button class="sec" onclick="downloadOffline(' + l.id + ')">Offline (.lic)</button>' : '') +
             '<button class="warn" onclick="toggle(' + l.id + ')">' + (l.estado === 'SUSPENDIDA' ? 'Reactivar' : 'Suspender') + '</button>' +
-            '<button class="sec" onclick="resetHwid(' + l.id + ')">Cambiar PC</button>' +
-            '<button class="danger" onclick="del(' + l.id + ')">Eliminar</button>' +
+            '<button class="sec" onclick="resetHwid(' + l.id + ', \\'' + esc(l.nombre_kiosco) + '\\')">Cambiar PC</button>' +
+            '<button class="danger" onclick="del(' + l.id + ', \\'' + esc(l.nombre_kiosco) + '\\')">Eliminar</button>' +
           '</div>' +
         '</div>';
       }).join('');
@@ -604,33 +772,137 @@ const ADMIN_HTML = `<!DOCTYPE html>
 
     function copyCode(code, btn) {
       navigator.clipboard?.writeText(code).catch(() => {});
-      const prev = btn.textContent;
-      btn.textContent = '✓ Copiado';
-      setTimeout(() => { btn.textContent = prev; }, 1400);
+      if (btn) {
+        const prev = btn.textContent;
+        btn.textContent = '✓ Copiado';
+        setTimeout(() => { btn.textContent = prev; }, 1400);
+      }
+      showToast('Código copiado: ' + code);
+    }
+
+    function copyCurrentQrCode() {
+      const code = document.getElementById('qrCodeText').textContent;
+      if (code) copyCode(code);
     }
 
     function esc(s) { return String(s || '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
 
-    async function createLicense() {
+    // ── Escáner de cámara QR para vincular PC ──
+    async function openScanner() {
+      openModal('scanModal');
+      const statusEl = document.getElementById('scanStatus');
+      statusEl.textContent = 'Iniciando cámara trasera...';
+      try {
+        scanStream = await navigator.mediaDevices.getUserMedia({
+          video: { facingMode: { ideal: 'environment' }, width: { ideal: 720 }, height: { ideal: 720 } },
+          audio: false
+        });
+        const video = document.getElementById('scanVideo');
+        video.srcObject = scanStream;
+        await video.play();
+        statusEl.textContent = 'Buscando código QR de Kiosco Go...';
+        tickScan();
+      } catch (e) {
+        statusEl.textContent = 'No se pudo abrir la cámara. Revisá los permisos del navegador.';
+        showToast('No se pudo acceder a la cámara', true);
+      }
+    }
+
+    function tickScan() {
+      const video = document.getElementById('scanVideo');
+      const canvas = document.getElementById('scanCanvas');
+      if (!scanStream) return;
+      if (video.readyState === video.HAVE_ENOUGH_DATA && typeof window.jsQR === 'function') {
+        canvas.width = video.videoWidth;
+        canvas.height = video.videoHeight;
+        const ctx = canvas.getContext('2d', { willReadFrequently: true });
+        ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+        const imgData = ctx.getImageData(0, 0, canvas.width, canvas.height);
+        const found = window.jsQR(imgData.data, imgData.width, imgData.height, { inversionAttempts: 'dontInvert' });
+        if (found && found.data) {
+          const parsed = parsePcQr(found.data);
+          if (parsed) {
+            navigator.vibrate?.(80);
+            closeScanner();
+            openLinkModal(parsed.hwid, parsed.hostname);
+            return;
+          }
+        }
+      }
+      scanRaf = requestAnimationFrame(tickScan);
+    }
+
+    function parsePcQr(raw) {
+      const txt = String(raw || '').trim();
+      if (txt.startsWith('KG1|')) {
+        const parts = txt.split('|');
+        const hwid = (parts[1] || '').trim().toUpperCase();
+        const hostname = (parts[2] || '').trim();
+        if (/^[A-F0-9]{16,64}$/.test(hwid)) return { hwid, hostname };
+      }
+      if (/^[A-Fa-f0-9]{16,64}$/.test(txt)) {
+        return { hwid: txt.toUpperCase(), hostname: '' };
+      }
+      return null;
+    }
+
+    function closeScanner() {
+      if (scanRaf) { cancelAnimationFrame(scanRaf); scanRaf = null; }
+      if (scanStream) {
+        scanStream.getTracks().forEach(t => t.stop());
+        scanStream = null;
+      }
+      const video = document.getElementById('scanVideo');
+      if (video) video.srcObject = null;
+      closeModal('scanModal');
+    }
+
+    function openLinkModal(hwid, hostname) {
+      scannedPc = { hwid, hostname };
+      document.getElementById('linkHwid').textContent = hwid;
+      document.getElementById('linkHost').textContent = hostname || 'PC del Kiosco';
+      document.getElementById('linkNombre').value = '';
+      document.getElementById('linkTel').value = '';
+      document.getElementById('linkDias').value = '30';
+      openModal('linkModal');
+      setTimeout(() => document.getElementById('linkNombre').focus(), 80);
+    }
+
+    async function confirmLinkPc() {
+      const nombre_kiosco = document.getElementById('linkNombre').value.trim();
+      const telefono = document.getElementById('linkTel').value.trim();
+      const dias = Math.max(1, Math.min(3650, parseInt(document.getElementById('linkDias').value, 10) || 30));
+      if (!nombre_kiosco) return showToast('Ingresá el nombre del kiosco', true);
+      try {
+        const res = await api('/api/admin/licenses', {
+          method: 'POST',
+          body: JSON.stringify({ nombre_kiosco, telefono, dias, hwid: scannedPc.hwid, hostname: scannedPc.hostname })
+        });
+        closeModal('linkModal');
+        showToast('✓ PC activada para ' + nombre_kiosco + ' (vence ' + res.vence_el + ')');
+        await loadLicenses();
+      } catch (e) {
+        showToast(e.message || 'Error al vincular PC', true);
+      }
+    }
+
+    async function createLicenseManual() {
       const nombre_kiosco = document.getElementById('kNombre').value.trim();
       const telefono = document.getElementById('kTel').value.trim();
       const hwid = document.getElementById('kHwid').value.trim().toUpperCase();
-      const dias = Number(document.getElementById('kDias').value);
-      if (!nombre_kiosco) return alert('Ingresá el nombre del kiosco');
+      const dias = Math.max(1, Math.min(3650, parseInt(document.getElementById('kDias').value, 10) || 30));
+      if (!nombre_kiosco) return showToast('Ingresá el nombre del kiosco', true);
       try {
         const res = await api('/api/admin/licenses', { method: 'POST', body: JSON.stringify({ nombre_kiosco, telefono, dias, hwid: hwid || undefined }) });
         document.getElementById('kNombre').value = '';
         document.getElementById('kTel').value = '';
         document.getElementById('kHwid').value = '';
         navigator.clipboard?.writeText(res.codigo_activacion).catch(() => {});
+        showToast((hwid ? 'PC vinculada · ' : 'Código creado: ') + res.codigo_activacion);
         await loadLicenses();
-        if (res.id && !hwid) {
-          showQr(res.id);
-        } else {
-          alert((hwid ? 'PC re-vinculada! ' : '') + 'Código generado y copiado: ' + res.codigo_activacion + ' (vence ' + res.vence_el + ')');
-        }
+        if (res.id && !hwid) showQr(res.id);
       } catch (e) {
-        alert(e.message || 'Error al crear licencia');
+        showToast(e.message || 'Error al crear licencia', true);
       }
     }
 
@@ -640,40 +912,65 @@ const ADMIN_HTML = `<!DOCTYPE html>
         document.getElementById('qrTitle').textContent = res.nombre_kiosco || 'Kiosco Go';
         document.getElementById('qrBox').innerHTML = res.qrSvg;
         document.getElementById('qrCodeText').textContent = res.codigo;
-        document.getElementById('qrModal').style.display = 'flex';
+        openModal('qrModal');
       } catch (e) {
-        alert(e.message || 'Error al generar QR');
+        showToast(e.message || 'Error al generar QR', true);
       }
     }
 
-    function closeQr() {
-      document.getElementById('qrModal').style.display = 'none';
+    function openDaysModal(id, nombre) {
+      daysTargetId = id;
+      document.getElementById('daysTitle').textContent = 'Sumar días — ' + nombre;
+      document.getElementById('daysInput').value = '30';
+      openModal('daysModal');
+      setTimeout(() => document.getElementById('daysInput').focus(), 80);
     }
 
-    async function renewCustom(id) {
-      const val = prompt('¿Cuántos días querés sumar? (ej: 7, 15, 30, 45, 365)', '30');
-      if (val === null) return;
-      const dias = parseInt(val, 10);
+    async function confirmAddDays() {
+      const dias = parseInt(document.getElementById('daysInput').value, 10);
       if (!Number.isFinite(dias) || dias < 1 || dias > 3650) {
-        return alert('Ingresá un número válido entre 1 y 3650 días.');
+        return showToast('Ingresá un número entre 1 y 3650 días', true);
       }
-      await renew(id, dias);
+      closeModal('daysModal');
+      await renew(daysTargetId, dias);
     }
 
     async function renew(id, dias) {
-      await api('/api/admin/licenses/' + id + '/renew', { method: 'POST', body: JSON.stringify({ dias }) });
-      loadLicenses();
+      try {
+        const res = await api('/api/admin/licenses/' + id + '/renew', { method: 'POST', body: JSON.stringify({ dias }) });
+        showToast('✓ Renovado +' + dias + ' días (vence ' + res.vence_el + ')');
+        loadLicenses();
+      } catch (e) {
+        showToast(e.message || 'Error al renovar', true);
+      }
     }
 
     async function toggle(id) {
-      await api('/api/admin/licenses/' + id + '/toggle', { method: 'POST' });
-      loadLicenses();
+      try {
+        const res = await api('/api/admin/licenses/' + id + '/toggle', { method: 'POST' });
+        showToast('Estado actualizado: ' + res.estado);
+        loadLicenses();
+      } catch (e) {
+        showToast(e.message || 'Error al cambiar estado', true);
+      }
     }
 
-    async function resetHwid(id) {
-      if (!confirm('¿Desvincular esta PC para activar el mismo código en otra computadora?')) return;
-      await api('/api/admin/licenses/' + id + '/reset-hwid', { method: 'POST' });
-      loadLicenses();
+    function resetHwid(id, nombre) {
+      askConfirm(
+        'Cambiar PC — ' + nombre,
+        'Se desvinculará la computadora actual para que puedas activar esta licencia en una PC nueva.',
+        'Desvincular PC',
+        false,
+        async () => {
+          try {
+            await api('/api/admin/licenses/' + id + '/reset-hwid', { method: 'POST' });
+            showToast('PC desvinculada');
+            loadLicenses();
+          } catch (e) {
+            showToast(e.message || 'Error al desvincular', true);
+          }
+        }
+      );
     }
 
     async function downloadOffline(id) {
@@ -688,15 +985,28 @@ const ADMIN_HTML = `<!DOCTYPE html>
         a.click();
         a.remove();
         URL.revokeObjectURL(url);
+        showToast('Archivo offline descargado');
       } catch (e) {
-        alert(e.message || 'No se pudo generar el archivo offline');
+        showToast(e.message || 'No se pudo generar el archivo offline', true);
       }
     }
 
-    async function del(id) {
-      if (!confirm('¿Eliminar definitivamente esta licencia?')) return;
-      await api('/api/admin/licenses/' + id, { method: 'DELETE' });
-      loadLicenses();
+    function del(id, nombre) {
+      askConfirm(
+        'Eliminar licencia',
+        '¿Seguro que querés eliminar la licencia de "' + nombre + '"? Podrás volver a vincular la PC escaneando su QR si fue por error.',
+        'Sí, eliminar',
+        true,
+        async () => {
+          try {
+            await api('/api/admin/licenses/' + id, { method: 'DELETE' });
+            showToast('Licencia eliminada');
+            loadLicenses();
+          } catch (e) {
+            showToast(e.message || 'Error al eliminar', true);
+          }
+        }
+      );
     }
   </script>
 </body>
