@@ -33,6 +33,8 @@ export default function Ventas({ session, quickPayKey = 'F12' }: VentasProps) {
     const [splitEfectivo, setSplitEfectivo] = useState('');
     const [splitOtros, setSplitOtros] = useState('');
     const [splitFiado, setSplitFiado] = useState('');
+    const [isQuickClientOpen, setIsQuickClientOpen] = useState(false);
+    const [quickClientName, setQuickClientName] = useState('');
     const splitEfInputRef = useRef<HTMLInputElement>(null);
     const [highlightedIndex, setHighlightedIndex] = useState(0);
 
@@ -296,6 +298,8 @@ export default function Ventas({ session, quickPayKey = 'F12' }: VentasProps) {
         setSplitEfectivo('');
         setSplitOtros(String(total));
         setSplitFiado('');
+        setIsQuickClientOpen(false);
+        setQuickClientName('');
         setIsSplitModalOpen(true);
         setTimeout(() => splitEfInputRef.current?.focus(), 60);
     };
@@ -1006,25 +1010,92 @@ export default function Ventas({ session, quickPayKey = 'F12' }: VentasProps) {
                                         style={{ width: '100%', padding: '11px 13px', backgroundColor: 'var(--bg-main)', border: '1px solid var(--border)', borderRadius: '10px', color: 'var(--text-primary)', fontSize: '1.15rem', fontWeight: 700, boxSizing: 'border-box' }}
                                     />
                                     {fi > 0 && (
-                                        <select
-                                            value={selectedClient || ''}
-                                            onChange={e => setSelectedClient(e.target.value ? Number(e.target.value) : null)}
-                                            style={{
-                                                width: '100%',
-                                                marginTop: '8px',
-                                                padding: '10px 12px',
-                                                backgroundColor: 'var(--bg-main)',
-                                                color: 'var(--text-primary)',
-                                                border: `1px solid ${needsClient ? 'var(--danger)' : 'var(--warning)'}`,
-                                                borderRadius: '8px',
-                                                fontSize: '0.92rem',
-                                            }}
-                                        >
-                                            <option value="">-- Elegí el cliente para el fiado * --</option>
-                                            {clients.map(c => (
-                                                <option key={c.id} value={c.id}>{c.nombre} (Saldo: ${(c.saldo || 0).toLocaleString()})</option>
-                                            ))}
-                                        </select>
+                                        <div style={{ marginTop: '8px', display: 'flex', flexDirection: 'column', gap: '8px' }}>
+                                            <div style={{ display: 'flex', gap: '6px', alignItems: 'center' }}>
+                                                <select
+                                                    value={selectedClient || ''}
+                                                    onChange={e => setSelectedClient(e.target.value ? Number(e.target.value) : null)}
+                                                    style={{
+                                                        flex: 1,
+                                                        padding: '10px 12px',
+                                                        backgroundColor: 'var(--bg-main)',
+                                                        color: 'var(--text-primary)',
+                                                        border: `1px solid ${needsClient ? 'var(--danger)' : 'var(--warning)'}`,
+                                                        borderRadius: '8px',
+                                                        fontSize: '0.92rem',
+                                                    }}
+                                                >
+                                                    <option value="">-- Elegí el cliente para el fiado * --</option>
+                                                    {clients.map(c => (
+                                                        <option key={c.id} value={c.id}>{c.nombre} (Saldo: ${(c.saldo || 0).toLocaleString()})</option>
+                                                    ))}
+                                                </select>
+                                                <button
+                                                    type="button"
+                                                    onClick={() => setIsQuickClientOpen(v => !v)}
+                                                    style={{
+                                                        padding: '10px 12px',
+                                                        borderRadius: '8px',
+                                                        border: '1px solid var(--primary)',
+                                                        backgroundColor: 'rgba(45, 122, 95, 0.16)',
+                                                        color: 'var(--primary-light)',
+                                                        fontWeight: 700,
+                                                        fontSize: '0.84rem',
+                                                        cursor: 'pointer',
+                                                        whiteSpace: 'nowrap',
+                                                    }}
+                                                >
+                                                    + Nuevo
+                                                </button>
+                                            </div>
+                                            {isQuickClientOpen && (
+                                                <div style={{ display: 'flex', gap: '6px' }}>
+                                                    <input
+                                                        type="text"
+                                                        placeholder="Nombre del nuevo cliente..."
+                                                        value={quickClientName}
+                                                        onChange={e => setQuickClientName(e.target.value)}
+                                                        onKeyDown={async (e) => {
+                                                            if (e.key === 'Enter') {
+                                                                e.preventDefault();
+                                                                const nom = quickClientName.trim();
+                                                                if (!nom) return;
+                                                                const res = await window.api.db.addClient({ nombre: nom, telefono: '' });
+                                                                await loadClients();
+                                                                setSelectedClient(res.id);
+                                                                setQuickClientName('');
+                                                                setIsQuickClientOpen(false);
+                                                            }
+                                                        }}
+                                                        style={{
+                                                            flex: 1,
+                                                            padding: '9px 11px',
+                                                            backgroundColor: 'var(--bg-main)',
+                                                            color: 'var(--text-primary)',
+                                                            border: '1px solid var(--primary)',
+                                                            borderRadius: '8px',
+                                                            fontSize: '0.9rem',
+                                                        }}
+                                                    />
+                                                    <button
+                                                        type="button"
+                                                        onClick={async () => {
+                                                            const nom = quickClientName.trim();
+                                                            if (!nom) return;
+                                                            const res = await window.api.db.addClient({ nombre: nom, telefono: '' });
+                                                            await loadClients();
+                                                            setSelectedClient(res.id);
+                                                            setQuickClientName('');
+                                                            setIsQuickClientOpen(false);
+                                                        }}
+                                                        className="btn btn-primary"
+                                                        style={{ padding: '9px 14px', fontSize: '0.85rem', borderRadius: '8px' }}
+                                                    >
+                                                        Crear
+                                                    </button>
+                                                </div>
+                                            )}
+                                        </div>
                                     )}
                                 </div>
 
