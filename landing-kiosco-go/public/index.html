@@ -5,20 +5,27 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Kiosco Go — Sistema de ventas, caja y stock para kioscos | Esperanza y zona</title>
   <meta name="description" content="Sistema de ventas, control de caja, stock y fiados pensado para kioscos y almacenes. Instalación presencial en Esperanza, Santa Fe y zona. Funciona sin internet." />
+  <meta property="og:title" content="Kiosco Go — Sistema para kioscos y almacenes" />
+  <meta property="og:description" content="Ventas rápidas con lector de barras, arqueo de caja exacto, fiados y reportes en PDF. Instalación presencial en Esperanza y zona." />
+  <meta property="og:type" content="website" />
   <link rel="icon" type="image/svg+xml" href="/logo.svg" />
   <link rel="alternate icon" href="/favicon.ico" />
   <style>
     :root {
       --primary: #236b52;
-      --primary-dark: #1a523e;
-      --primary-soft: #eaf3ef;
-      --bg: #f4f6f5;
+      --primary-dark: #184d3a;
+      --primary-deep: #11382a;
+      --primary-soft: #e9f3ef;
+      --bg: #f5f7f6;
       --surface: #ffffff;
-      --ink: #1c1f1d;
-      --muted: #565f5b;
-      --border: #d8dfdc;
-      --accent: #a86c2a;
-      --radius: 12px;
+      --ink: #171b19;
+      --muted: #525c58;
+      --border: #dce3df;
+      --border-strong: #c4cfc9;
+      --shadow-sm: 0 2px 8px rgba(17, 30, 24, 0.05);
+      --shadow-md: 0 12px 30px rgba(17, 30, 24, 0.09);
+      --shadow-lg: 0 22px 50px rgba(17, 30, 24, 0.16);
+      --radius: 14px;
     }
 
     * { box-sizing: border-box; }
@@ -30,27 +37,41 @@
       background: var(--bg);
       line-height: 1.55;
       -webkit-font-smoothing: antialiased;
+      overflow-x: hidden;
     }
 
     .container {
-      max-width: 1080px;
+      max-width: 1120px;
       margin: 0 auto;
-      padding: 0 20px;
+      padding: 0 22px;
     }
 
-    /* Header */
+    /* Scroll reveal */
+    .reveal {
+      opacity: 0;
+      transform: translateY(16px);
+      transition: opacity 0.55s cubic-bezier(0.22, 1, 0.36, 1), transform 0.55s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+    .reveal.visible {
+      opacity: 1;
+      transform: translateY(0);
+    }
+
+    /* Topbar */
     .topbar {
-      background: var(--surface);
+      background: rgba(255, 255, 255, 0.92);
+      backdrop-filter: blur(10px);
+      -webkit-backdrop-filter: blur(10px);
       border-bottom: 1px solid var(--border);
       position: sticky;
       top: 0;
-      z-index: 50;
+      z-index: 60;
     }
     .topbar-inner {
       display: flex;
       align-items: center;
       justify-content: space-between;
-      height: 64px;
+      height: 66px;
       gap: 16px;
     }
     .brand {
@@ -60,8 +81,8 @@
       text-decoration: none;
       color: var(--ink);
       font-weight: 800;
-      font-size: 1.15rem;
-      letter-spacing: -0.3px;
+      font-size: 1.16rem;
+      letter-spacing: -0.025em;
     }
     .brand-logo {
       width: 34px;
@@ -69,14 +90,23 @@
       object-fit: contain;
       display: block;
     }
+    .nav-links {
+      display: flex;
+      align-items: center;
+      gap: 24px;
+    }
+    .nav-links a {
+      text-decoration: none;
+      color: var(--muted);
+      font-size: 0.9rem;
+      font-weight: 600;
+      transition: color 0.15s;
+    }
+    .nav-links a:hover { color: var(--primary); }
     .nav-right {
       display: flex;
       align-items: center;
-      gap: 18px;
-    }
-    .loc-tag {
-      font-size: 0.85rem;
-      color: var(--muted);
+      gap: 14px;
     }
 
     /* Buttons */
@@ -85,86 +115,112 @@
       align-items: center;
       justify-content: center;
       gap: 8px;
-      padding: 12px 20px;
-      border-radius: 9px;
+      padding: 13px 22px;
+      border-radius: 10px;
       font-weight: 700;
-      font-size: 0.96rem;
+      font-size: 0.95rem;
       text-decoration: none;
       border: 1px solid transparent;
       cursor: pointer;
-      transition: background-color 0.15s ease, border-color 0.15s ease;
+      transition: transform 0.15s ease, background-color 0.15s ease, box-shadow 0.15s ease, border-color 0.15s ease;
     }
+    .btn:active { transform: scale(0.98); }
     .btn-primary {
       background: var(--primary);
       color: #fff;
+      box-shadow: 0 4px 14px rgba(35, 107, 82, 0.24);
     }
-    .btn-primary:hover { background: var(--primary-dark); }
+    .btn-primary:hover {
+      background: var(--primary-dark);
+      box-shadow: 0 6px 20px rgba(24, 77, 58, 0.3);
+      transform: translateY(-1px);
+    }
     .btn-outline {
       background: var(--surface);
       color: var(--ink);
-      border-color: var(--border);
+      border-color: var(--border-strong);
     }
-    .btn-outline:hover { border-color: #aeb8b3; }
-    .btn-sm { padding: 9px 15px; font-size: 0.88rem; }
+    .btn-outline:hover {
+      border-color: var(--primary);
+      color: var(--primary-dark);
+    }
+    .btn-sm { padding: 9px 15px; font-size: 0.87rem; border-radius: 8px; }
+    .wa-ico { width: 18px; height: 18px; flex-shrink: 0; }
 
     /* Hero */
     .hero {
-      padding: 48px 0 42px;
+      padding: 58px 0 50px;
+      background-color: var(--bg);
+      background-image: radial-gradient(#d3dcd7 1px, transparent 1px);
+      background-size: 24px 24px;
+      position: relative;
     }
     .hero-grid {
       display: grid;
-      grid-template-columns: 1.05fr 1fr;
-      gap: 36px;
+      grid-template-columns: 1.02fr 1fr;
+      gap: 42px;
       align-items: center;
     }
     .eyebrow {
-      display: inline-block;
-      background: var(--primary-soft);
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      background: var(--surface);
+      border: 1px solid var(--border);
       color: var(--primary-dark);
       font-weight: 700;
-      font-size: 0.82rem;
-      padding: 5px 11px;
-      border-radius: 6px;
-      margin-bottom: 14px;
+      font-size: 0.8rem;
+      padding: 6px 12px;
+      border-radius: 99px;
+      margin-bottom: 16px;
+      box-shadow: var(--shadow-sm);
+    }
+    .eyebrow-dot {
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: var(--primary);
     }
     h1 {
-      font-size: clamp(1.85rem, 3.2vw, 2.55rem);
-      line-height: 1.18;
-      letter-spacing: -0.5px;
-      margin: 0 0 14px;
+      font-size: clamp(2rem, 3.6vw, 2.85rem);
+      line-height: 1.13;
+      letter-spacing: -0.03em;
+      margin: 0 0 16px;
       color: var(--ink);
+      font-weight: 800;
     }
     .hero-sub {
       color: var(--muted);
-      font-size: 1.03rem;
-      margin: 0 0 20px;
+      font-size: 1.05rem;
+      margin: 0 0 22px;
+      max-width: 520px;
     }
     .bullet-list {
       list-style: none;
       padding: 0;
-      margin: 0 0 26px;
+      margin: 0 0 28px;
       display: flex;
       flex-direction: column;
-      gap: 11px;
+      gap: 12px;
     }
     .bullet-list li {
       display: flex;
       align-items: flex-start;
-      gap: 10px;
-      font-size: 0.97rem;
+      gap: 11px;
+      font-size: 0.96rem;
       color: var(--ink);
     }
     .check {
       flex-shrink: 0;
-      width: 20px;
-      height: 20px;
-      border-radius: 50%;
+      width: 22px;
+      height: 22px;
+      border-radius: 7px;
       background: var(--primary-soft);
       color: var(--primary);
       display: grid;
       place-items: center;
       font-weight: 800;
-      font-size: 0.78rem;
+      font-size: 0.8rem;
       margin-top: 2px;
     }
     .hero-actions {
@@ -172,32 +228,65 @@
       gap: 12px;
       flex-wrap: wrap;
     }
+    .hero-media {
+      position: relative;
+    }
     .screen-frame {
       background: #141615;
       border: 1px solid #2b302d;
-      border-radius: 12px;
+      border-radius: 14px;
       overflow: hidden;
-      box-shadow: 0 14px 32px rgba(20, 24, 22, 0.14);
+      box-shadow: var(--shadow-lg);
     }
     .screen-bar {
-      background: #1d201f;
-      padding: 8px 12px;
+      background: #1d2120;
+      padding: 9px 14px;
       display: flex;
       align-items: center;
       gap: 6px;
       border-bottom: 1px solid #2c312e;
     }
-    .dot { width: 9px; height: 9px; border-radius: 50%; background: #4b524e; }
-    .screen-bar span { margin-left: 8px; font-size: 0.76rem; color: #9aa39e; }
+    .dot { width: 9px; height: 9px; border-radius: 50%; background: #4a524e; }
+    .screen-bar span { margin-left: 8px; font-size: 0.76rem; color: #9aa39e; font-weight: 500; }
     .screen-frame img {
       width: 100%;
       height: auto;
       display: block;
+      cursor: zoom-in;
+    }
+
+    /* Trust Strip */
+    .trust-strip {
+      background: var(--primary-deep);
+      color: #eef4f1;
+      padding: 24px 0;
+    }
+    .trust-grid {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 16px;
+    }
+    .trust-item {
+      border-left: 2px solid rgba(255, 255, 255, 0.18);
+      padding-left: 14px;
+    }
+    .trust-item strong {
+      display: block;
+      font-size: 1.25rem;
+      font-weight: 800;
+      letter-spacing: -0.02em;
+      color: #fff;
+    }
+    .trust-item span {
+      display: block;
+      font-size: 0.82rem;
+      color: rgba(238, 244, 241, 0.78);
+      margin-top: 2px;
     }
 
     /* Sections */
     section.block {
-      padding: 46px 0;
+      padding: 62px 0;
       border-top: 1px solid var(--border);
     }
     section.block.white {
@@ -205,41 +294,61 @@
     }
     .sec-head {
       max-width: 680px;
-      margin-bottom: 26px;
+      margin-bottom: 30px;
+    }
+    .sec-kicker {
+      display: inline-block;
+      font-size: 0.76rem;
+      font-weight: 800;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      color: var(--primary);
+      margin-bottom: 6px;
     }
     .sec-head h2 {
-      font-size: clamp(1.4rem, 2.4vw, 1.85rem);
-      margin: 0 0 8px;
-      letter-spacing: -0.3px;
+      font-size: clamp(1.5rem, 2.6vw, 2.05rem);
+      margin: 0 0 10px;
+      letter-spacing: -0.025em;
+      line-height: 1.2;
     }
     .sec-head p {
       margin: 0;
       color: var(--muted);
-      font-size: 0.98rem;
+      font-size: 1rem;
     }
 
-    /* Interactive Demo Tour */
+    /* Video + Interactive Tour */
+    .video-wrap {
+      margin-bottom: 28px;
+    }
+    .video-wrap video {
+      width: 100%;
+      aspect-ratio: 16 / 9;
+      display: block;
+      background: #141615;
+    }
     .demo-shell {
       background: var(--bg);
       border: 1px solid var(--border);
-      border-radius: 14px;
-      padding: 18px;
+      border-radius: 16px;
+      padding: 20px;
     }
     .demo-tabs {
       display: grid;
       grid-template-columns: repeat(4, 1fr);
-      gap: 8px;
+      gap: 10px;
       margin-bottom: 16px;
     }
     .demo-tab {
       background: var(--surface);
       border: 1px solid var(--border);
-      border-radius: 9px;
-      padding: 11px 12px;
+      border-radius: 10px;
+      padding: 12px 14px;
       text-align: left;
       cursor: pointer;
-      transition: border-color 0.15s, background-color 0.15s;
+      transition: all 0.16s ease;
     }
+    .demo-tab:hover { border-color: var(--primary); }
     .demo-tab strong {
       display: block;
       font-size: 0.9rem;
@@ -254,6 +363,7 @@
     .demo-tab.active {
       border-color: var(--primary);
       background: var(--primary-soft);
+      box-shadow: var(--shadow-sm);
     }
     .demo-tab.active strong { color: var(--primary-dark); }
     .demo-caption {
@@ -261,9 +371,9 @@
       justify-content: space-between;
       align-items: center;
       gap: 12px;
-      margin-top: 12px;
+      margin-top: 14px;
       flex-wrap: wrap;
-      font-size: 0.9rem;
+      font-size: 0.92rem;
       color: var(--muted);
     }
     .demo-caption strong { color: var(--ink); }
@@ -272,36 +382,41 @@
     .features-grid {
       display: grid;
       grid-template-columns: repeat(4, 1fr);
-      gap: 14px;
+      gap: 16px;
     }
     .feat-card {
       background: var(--surface);
       border: 1px solid var(--border);
       border-radius: var(--radius);
-      padding: 18px;
+      padding: 22px 20px;
+      transition: transform 0.18s ease, box-shadow 0.18s ease, border-color 0.18s ease;
     }
-    .feat-tag {
-      display: inline-block;
-      font-size: 0.72rem;
-      font-weight: 700;
-      text-transform: uppercase;
-      letter-spacing: 0.5px;
-      color: var(--primary);
+    .feat-card:hover {
+      transform: translateY(-3px);
+      box-shadow: var(--shadow-md);
+      border-color: var(--border-strong);
+    }
+    .feat-ico {
+      width: 40px;
+      height: 40px;
+      border-radius: 10px;
       background: var(--primary-soft);
-      padding: 3px 8px;
-      border-radius: 5px;
-      margin-bottom: 9px;
+      color: var(--primary);
+      display: grid;
+      place-items: center;
+      margin-bottom: 14px;
     }
+    .feat-ico svg { width: 20px; height: 20px; }
     .feat-card h3 {
-      margin: 0 0 6px;
-      font-size: 0.96rem;
+      margin: 0 0 7px;
+      font-size: 0.98rem;
       color: var(--ink);
     }
     .feat-card p {
       margin: 0;
-      font-size: 0.87rem;
+      font-size: 0.88rem;
       color: var(--muted);
-      line-height: 1.48;
+      line-height: 1.5;
     }
 
     /* Trial Steps */
@@ -309,100 +424,156 @@
       display: grid;
       grid-template-columns: repeat(3, 1fr);
       gap: 16px;
-      margin-bottom: 34px;
+      margin-bottom: 36px;
     }
     .step-card {
-      background: var(--surface);
+      background: var(--bg);
       border: 1px solid var(--border);
       border-radius: var(--radius);
-      padding: 20px;
+      padding: 22px;
     }
     .step-num {
-      width: 28px;
-      height: 28px;
-      border-radius: 7px;
-      background: var(--primary-soft);
-      color: var(--primary-dark);
+      width: 30px;
+      height: 30px;
+      border-radius: 8px;
+      background: var(--primary);
+      color: #fff;
       font-weight: 800;
       font-size: 0.88rem;
       display: grid;
       place-items: center;
-      margin-bottom: 10px;
+      margin-bottom: 12px;
     }
-    .step-card h3 { margin: 0 0 6px; font-size: 1rem; }
-    .step-card p { margin: 0; font-size: 0.9rem; color: var(--muted); }
+    .step-card h3 { margin: 0 0 6px; font-size: 1.02rem; }
+    .step-card p { margin: 0; font-size: 0.91rem; color: var(--muted); }
 
     /* Pricing */
     .pricing-grid {
       display: grid;
       grid-template-columns: 1fr 1fr;
-      gap: 20px;
-      margin-bottom: 36px;
+      gap: 22px;
+      margin-bottom: 40px;
     }
     .price-card {
       background: var(--surface);
       border: 1px solid var(--border);
-      border-radius: var(--radius);
-      padding: 26px;
+      border-radius: 16px;
+      padding: 28px;
       display: flex;
       flex-direction: column;
+      box-shadow: var(--shadow-sm);
     }
     .price-card.featured {
       border: 2px solid var(--primary);
+      box-shadow: var(--shadow-md);
+      position: relative;
     }
     .plan-tag {
-      font-size: 0.76rem;
-      font-weight: 700;
+      display: inline-block;
+      align-self: flex-start;
+      font-size: 0.74rem;
+      font-weight: 800;
       text-transform: uppercase;
-      letter-spacing: 0.6px;
-      color: var(--primary);
-      margin-bottom: 6px;
+      letter-spacing: 0.06em;
+      color: var(--primary-dark);
+      background: var(--primary-soft);
+      padding: 4px 10px;
+      border-radius: 6px;
+      margin-bottom: 10px;
     }
-    .price-card h3 { margin: 0 0 8px; font-size: 1.2rem; }
+    .price-card h3 { margin: 0 0 8px; font-size: 1.25rem; }
     .price-val {
-      font-size: 2rem;
+      font-size: 2.25rem;
       font-weight: 800;
       color: var(--ink);
-      margin: 4px 0 4px;
-      letter-spacing: -0.5px;
+      margin: 4px 0;
+      letter-spacing: -0.03em;
     }
     .price-note {
-      font-size: 0.86rem;
+      font-size: 0.88rem;
       color: var(--muted);
-      margin: 0 0 18px;
+      margin: 0 0 20px;
     }
     .price-list {
       list-style: none;
       padding: 0;
-      margin: 0 0 22px;
+      margin: 0 0 24px;
       display: flex;
       flex-direction: column;
-      gap: 9px;
-      font-size: 0.92rem;
+      gap: 10px;
+      font-size: 0.93rem;
     }
-    .price-list li { display: flex; gap: 8px; align-items: flex-start; }
+    .price-list li { display: flex; gap: 9px; align-items: flex-start; }
+    .price-list .tick { color: var(--primary); font-weight: 800; }
     .price-card .btn { margin-top: auto; width: 100%; }
 
-    /* Contact Box */
-    .contact-card {
-      background: var(--surface);
+    /* FAQ */
+    .faq-list {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 14px;
+      margin-bottom: 40px;
+    }
+    details.faq-item {
+      background: var(--bg);
       border: 1px solid var(--border);
-      border-radius: var(--radius);
-      padding: 26px;
+      border-radius: 12px;
+      padding: 16px 18px;
+    }
+    details.faq-item summary {
+      font-weight: 700;
+      font-size: 0.95rem;
+      cursor: pointer;
+      list-style: none;
       display: flex;
       justify-content: space-between;
       align-items: center;
-      gap: 20px;
-      flex-wrap: wrap;
+      gap: 10px;
     }
-    .contact-card h3 { margin: 0 0 6px; font-size: 1.15rem; }
-    .contact-card p { margin: 0; color: var(--muted); font-size: 0.93rem; }
+    details.faq-item summary::-webkit-details-marker { display: none; }
+    details.faq-item summary::after {
+      content: '+';
+      font-size: 1.2rem;
+      color: var(--primary);
+      font-weight: 700;
+      line-height: 1;
+    }
+    details.faq-item[open] summary::after { content: '−'; }
+    details.faq-item p {
+      margin: 10px 0 0;
+      font-size: 0.89rem;
+      color: var(--muted);
+      line-height: 1.5;
+    }
+
+    /* Contact Card */
+    .contact-card {
+      background: var(--primary-deep);
+      color: #fff;
+      border-radius: 16px;
+      padding: 30px 32px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 22px;
+      flex-wrap: wrap;
+      box-shadow: var(--shadow-md);
+    }
+    .contact-card h3 { margin: 0 0 6px; font-size: 1.28rem; color: #fff; }
+    .contact-card p { margin: 0; color: rgba(238, 244, 241, 0.84); font-size: 0.95rem; max-width: 620px; }
+    .contact-card .btn-light {
+      background: #fff;
+      color: var(--primary-deep);
+      font-weight: 800;
+      padding: 14px 24px;
+    }
+    .contact-card .btn-light:hover { background: #eef4f1; }
 
     /* Footer */
     footer {
       border-top: 1px solid var(--border);
       background: var(--surface);
-      padding: 22px 0;
+      padding: 24px 0 34px;
       font-size: 0.84rem;
       color: var(--muted);
     }
@@ -430,29 +601,30 @@
       bottom: 16px;
       left: 16px;
       right: 16px;
-      max-width: 760px;
+      max-width: 780px;
       margin: 0 auto;
       background: var(--surface);
-      border: 1px solid var(--border);
+      border: 1px solid var(--border-strong);
       border-radius: 12px;
       padding: 14px 18px;
-      box-shadow: 0 12px 32px rgba(0, 0, 0, 0.14);
+      box-shadow: var(--shadow-lg);
       display: none;
       align-items: center;
       justify-content: space-between;
       gap: 14px;
       flex-wrap: wrap;
-      z-index: 100;
+      z-index: 120;
       font-size: 0.86rem;
     }
     .cookie-bar.show { display: flex; }
     .cookie-actions { display: flex; gap: 8px; flex-shrink: 0; }
 
-    /* Privacy Modal */
+    /* Lightbox & Privacy Modal */
     .modal-bg {
       position: fixed;
       inset: 0;
-      background: rgba(20, 24, 22, 0.6);
+      background: rgba(15, 20, 18, 0.78);
+      backdrop-filter: blur(4px);
       display: none;
       align-items: center;
       justify-content: center;
@@ -472,19 +644,55 @@
     }
     .modal-box h3 { margin: 0 0 10px; }
     .modal-box p { font-size: 0.9rem; color: var(--muted); margin: 0 0 10px; }
+    .lightbox-img {
+      max-width: 96vw;
+      max-height: 90vh;
+      border-radius: 10px;
+      box-shadow: 0 24px 60px rgba(0, 0, 0, 0.6);
+      display: block;
+    }
 
-    @media (max-width: 960px) {
+    /* Floating Mobile WhatsApp Pill */
+    .mobile-wa-bar {
+      display: none;
+      position: fixed;
+      bottom: 14px;
+      right: 14px;
+      z-index: 90;
+    }
+
+    @media (max-width: 980px) {
       .features-grid { grid-template-columns: repeat(2, 1fr); }
+      .trust-grid { grid-template-columns: repeat(2, 1fr); }
+      .nav-links { display: none; }
     }
     @media (max-width: 860px) {
-      .hero-grid, .pricing-grid, .steps-grid { grid-template-columns: 1fr; }
-      .demo-tabs { grid-template-columns: 1fr 1fr; }
-      .loc-tag { display: none; }
-      .hero { padding: 30px 0; }
+      .hero-grid, .pricing-grid, .steps-grid, .faq-list { grid-template-columns: 1fr; }
+      .hero { padding: 34px 0 36px; }
+      section.block { padding: 44px 0; }
+      .demo-tabs {
+        display: flex;
+        overflow-x: auto;
+        gap: 8px;
+        padding-bottom: 6px;
+        scroll-snap-type: x mandatory;
+        -webkit-overflow-scrolling: touch;
+      }
+      .demo-tab {
+        min-width: 200px;
+        flex-shrink: 0;
+        scroll-snap-align: start;
+      }
+      .contact-card { padding: 24px 20px; }
+      .contact-card .btn-light { width: 100%; }
+      .mobile-wa-bar { display: block; }
+      footer { padding-bottom: 84px; }
     }
     @media (max-width: 520px) {
-      .demo-tabs, .features-grid { grid-template-columns: 1fr; }
+      .container { padding: 0 16px; }
+      .features-grid, .trust-grid { grid-template-columns: 1fr; }
       .hero-actions .btn { width: 100%; }
+      .demo-shell { padding: 14px; }
     }
   </style>
 </head>
@@ -495,9 +703,15 @@
         <img class="brand-logo" src="/logo.svg" alt="Logo Kiosco Go" />
         <span>Kiosco Go</span>
       </a>
+      <nav class="nav-links" aria-label="Secciones">
+        <a href="#demo">Video y capturas</a>
+        <a href="#funciones">Funciones</a>
+        <a href="#planes">Prueba y planes</a>
+        <a href="#faq">Preguntas</a>
+      </nav>
       <div class="nav-right">
-        <span class="loc-tag">Esperanza, Santa Fe y zona</span>
         <a class="btn btn-primary btn-sm js-wa" href="#contacto" target="_blank" rel="noopener noreferrer">
+          <svg class="wa-ico" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12.04 2C6.58 2 2.13 6.45 2.13 11.91c0 1.75.46 3.45 1.32 4.95L2 22l5.25-1.38c1.45.79 3.08 1.21 4.79 1.21 5.46 0 9.91-4.45 9.91-9.91C21.95 6.45 17.5 2 12.04 2zm5.77 14.02c-.24.68-1.41 1.3-1.95 1.38-.5.07-1.13.1-1.82-.11-.42-.13-.96-.31-1.65-.61-2.9-1.25-4.79-4.18-4.94-4.38-.14-.2-1.18-1.57-1.18-2.99 0-1.42.75-2.12 1.01-2.41.26-.29.58-.36.77-.36.19 0 .39 0 .56.01.18.01.42-.07.66.5.24.58.82 2 .89 2.15.07.14.12.31.02.5-.1.2-.14.31-.29.48-.14.17-.3.38-.43.51-.14.14-.29.3-.13.59.17.29.74 1.22 1.59 1.98 1.09.97 2.01 1.27 2.3 1.42.29.14.46.12.63-.07.17-.19.72-.84.91-1.13.19-.29.39-.24.65-.14.26.1 1.68.79 1.97.94.29.14.48.22.55.34.07.12.07.7-.17 1.38z"/></svg>
           WhatsApp
         </a>
       </div>
@@ -505,14 +719,14 @@
   </header>
 
   <main>
-    <!-- ARRIBA: Título claro + 3 viñetas + botón a WhatsApp -->
+    <!-- ARRIBA: Hero -->
     <section class="hero">
       <div class="container hero-grid">
-        <div>
-          <span class="eyebrow">Esperanza, Santa Fe y zona · Instalación presencial</span>
+        <div class="reveal visible">
+          <span class="eyebrow"><i class="eyebrow-dot"></i> Esperanza, Santa Fe y zona · Instalación presencial</span>
           <h1>Controlá ventas, caja y stock de tu kiosco sin perder tiempo</h1>
           <p class="hero-sub">
-            Un sistema simple, rápido y pensado para el mostrador real. Funciona en tu computadora incluso si se corta internet.
+            Un sistema rápido, claro y hecho para el mostrador real. Corre en tu propia computadora y funciona incluso si se corta internet.
           </p>
 
           <ul class="bullet-list">
@@ -522,78 +736,98 @@
             </li>
             <li>
               <span class="check">✓</span>
-              <span><strong>Caja al centavo en cada turno:</strong> sabés cuánto tiene que haber en efectivo y en transferencias al cerrar.</span>
+              <span><strong>Caja al centavo en cada turno:</strong> sabés exactamente cuánto tiene que haber en efectivo y transferencias al cerrar.</span>
             </li>
             <li>
               <span class="check">✓</span>
-              <span><strong>Stock, fiados y reportes en PDF:</strong> control de clientes deudores, productos por reponer y ganancia real del día o mes.</span>
+              <span><strong>Stock, fiados y reportes en PDF:</strong> control de clientes deudores, mercadería por reponer y ganancia real del día o mes.</span>
             </li>
           </ul>
 
           <div class="hero-actions">
             <a class="btn btn-primary js-wa" href="#contacto" target="_blank" rel="noopener noreferrer">
+              <svg class="wa-ico" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12.04 2C6.58 2 2.13 6.45 2.13 11.91c0 1.75.46 3.45 1.32 4.95L2 22l5.25-1.38c1.45.79 3.08 1.21 4.79 1.21 5.46 0 9.91-4.45 9.91-9.91C21.95 6.45 17.5 2 12.04 2zm5.77 14.02c-.24.68-1.41 1.3-1.95 1.38-.5.07-1.13.1-1.82-.11-.42-.13-.96-.31-1.65-.61-2.9-1.25-4.79-4.18-4.94-4.38-.14-.2-1.18-1.57-1.18-2.99 0-1.42.75-2.12 1.01-2.41.26-.29.58-.36.77-.36.19 0 .39 0 .56.01.18.01.42-.07.66.5.24.58.82 2 .89 2.15.07.14.12.31.02.5-.1.2-.14.31-.29.48-.14.17-.3.38-.43.51-.14.14-.29.3-.13.59.17.29.74 1.22 1.59 1.98 1.09.97 2.01 1.27 2.3 1.42.29.14.46.12.63-.07.17-.19.72-.84.91-1.13.19-.29.39-.24.65-.14.26.1 1.68.79 1.97.94.29.14.48.22.55.34.07.12.07.7-.17 1.38z"/></svg>
               Consultar por WhatsApp
             </a>
             <a class="btn btn-outline" href="#demo">
-              Ver capturas del sistema
+              Ver video de 50 seg
             </a>
           </div>
         </div>
 
-        <div class="screen-frame">
-          <div class="screen-bar">
-            <i class="dot"></i><i class="dot"></i><i class="dot"></i>
-            <span>Kiosco Go — Pantalla de Ventas</span>
+        <div class="hero-media reveal visible">
+          <div class="screen-frame">
+            <div class="screen-bar">
+              <i class="dot"></i><i class="dot"></i><i class="dot"></i>
+              <span>Kiosco Go — Pantalla de Ventas (tocá para ampliar)</span>
+            </div>
+            <img src="/img/ventas.png" alt="Pantalla de ventas de Kiosco Go con productos escaneados y medios de pago" onclick="openLightbox(this.src, this.alt)" />
           </div>
-          <img src="/img/ventas.png" alt="Pantalla de ventas de Kiosco Go con productos escaneados y medios de pago" />
         </div>
       </div>
     </section>
 
-    <!-- MEDIO: Video explicado (50 seg) + Recorrido de pantallas -->
+    <!-- Barra de confianza -->
+    <div class="trust-strip">
+      <div class="container trust-grid">
+        <div class="trust-item">
+          <strong>100% Offline</strong>
+          <span>Nunca se frena si se corta internet</span>
+        </div>
+        <div class="trust-item">
+          <strong>En segundos</strong>
+          <span>Escaneás, doble Enter y cobrás</span>
+        </div>
+        <div class="trust-item">
+          <strong>15 días de prueba</strong>
+          <span>Lo probás en tu mostrador real</span>
+        </div>
+        <div class="trust-item">
+          <strong>Esperanza y zona</strong>
+          <span>Instalación presencial y soporte directo</span>
+        </div>
+      </div>
+    </div>
+
+    <!-- MEDIO: Video explicado + Recorrido interactivo -->
     <section id="demo" class="block white">
       <div class="container">
-        <div class="sec-head">
+        <div class="sec-head reveal">
+          <span class="sec-kicker">Demostración real</span>
           <h2>Mirá cómo funciona en menos de 1 minuto</h2>
           <p>
-            Recorrido explicado de una venta escaneada, control de caja, fiados y estadísticas en PDF.
+            Video explicado de una venta escaneada, control de caja, fiados y reportes en PDF. Debajo podés explorar cada pantalla en detalle.
           </p>
         </div>
 
-        <div class="screen-frame" style="margin-bottom: 24px;">
+        <div class="screen-frame video-wrap reveal">
           <div class="screen-bar">
             <i class="dot"></i><i class="dot"></i><i class="dot"></i>
             <span>Video demostrativo — Kiosco Go (50 seg · con audio)</span>
           </div>
-          <video
-            controls
-            playsinline
-            preload="metadata"
-            poster="/img/ventas.png"
-            style="width:100%;display:block;background:#141615;max-height:560px;"
-          >
+          <video controls playsinline preload="metadata" poster="/img/ventas.png">
             <source src="/demo.mp4" type="video/mp4" />
             Tu navegador no soporta la reproducción de video MP4.
           </video>
         </div>
 
-        <div class="demo-shell">
+        <div class="demo-shell reveal">
           <div class="demo-tabs" role="tablist">
             <button class="demo-tab active" data-step="0" onclick="selectStep(0, true)">
               <strong>1. Venta escaneada</strong>
-              <span>Lector USB, vuelto y pagos combinados</span>
+              <span>Lector USB, vuelto y combinados</span>
             </button>
             <button class="demo-tab" data-step="1" onclick="selectStep(1, true)">
               <strong>2. Cierre de caja</strong>
-              <span>Efectivo, transferencias y movimientos</span>
+              <span>Efectivo, transferencias y gastos</span>
             </button>
             <button class="demo-tab" data-step="2" onclick="selectStep(2, true)">
               <strong>3. Clientes y fiados</strong>
-              <span>Saldo actualizado y cobro directo a caja</span>
+              <span>Saldo y cobro directo a caja</span>
             </button>
             <button class="demo-tab" data-step="3" onclick="selectStep(3, true)">
               <strong>4. Ganancias y PDF</strong>
-              <span>Margen real y lista de reposición</span>
+              <span>Margen real y reposición</span>
             </button>
           </div>
 
@@ -602,7 +836,7 @@
               <i class="dot"></i><i class="dot"></i><i class="dot"></i>
               <span id="demoBarTitle">Kiosco Go — 1. Venta escaneada</span>
             </div>
-            <img id="demoImg" src="/img/ventas.png" alt="Demostración del sistema Kiosco Go" />
+            <img id="demoImg" src="/img/ventas.png" alt="Demostración del sistema Kiosco Go" onclick="openLightbox(this.src, this.alt)" />
           </div>
 
           <div class="demo-caption">
@@ -615,10 +849,11 @@
       </div>
     </section>
 
-    <!-- FUNCIONES COMPLETAS: Todo lo que incluye el sistema -->
+    <!-- FUNCIONES COMPLETAS -->
     <section id="funciones" class="block">
       <div class="container">
-        <div class="sec-head">
+        <div class="sec-head reveal">
+          <span class="sec-kicker">Capacidades del sistema</span>
           <h2>Todo lo que incluye Kiosco Go</h2>
           <p>
             Herramientas pensadas para el movimiento real de un kiosco, despensa o almacén, sin menús complicados.
@@ -626,54 +861,78 @@
         </div>
 
         <div class="features-grid">
-          <div class="feat-card">
-            <span class="feat-tag">Mostrador</span>
+          <div class="feat-card reveal">
+            <div class="feat-ico">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7V5a2 2 0 0 1 2-2h2"/><path d="M17 3h2a2 2 0 0 1 2 2v2"/><path d="M21 17v2a2 2 0 0 1-2 2h-2"/><path d="M7 21H5a2 2 0 0 1-2-2v-2"/><path d="M7 8v8"/><path d="M12 8v8"/><path d="M17 8v8"/></svg>
+            </div>
             <h3>Ventas rápidas y atajos</h3>
-            <p>Compatible con lector USB, búsqueda por nombre o marca y cobro con doble Enter o teclas configurables sin soltar el teclado.</p>
+            <p>Compatible con lector USB, búsqueda por nombre o marca y cobro con doble Enter o teclas configurables sin tocar el mouse.</p>
           </div>
-          <div class="feat-card">
-            <span class="feat-tag">Fiambres y sueltos</span>
+
+          <div class="feat-card reveal">
+            <div class="feat-ico">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 18h12"/><path d="M12 3v15"/><path d="m7 8 5-5 5 5"/><path d="M4 13h4l-2 5Z"/><path d="M16 13h4l-2 5Z"/></svg>
+            </div>
             <h3>Venta por unidad o peso</h3>
-            <p>Cargás productos por kilo, ingresás los gramos al cobrar y calcula automáticamente el importe y el descuento de stock.</p>
+            <p>Ideal para fiambres, pan o sueltos: ingresás los gramos al cobrar y calcula el importe y descuento de stock al instante.</p>
           </div>
-          <div class="feat-card">
-            <span class="feat-tag">Cobros</span>
+
+          <div class="feat-card reveal">
+            <div class="feat-ico">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="20" height="14" x="2" y="5" rx="2"/><line x1="2" x2="22" y1="10" y2="10"/></svg>
+            </div>
             <h3>Pagos combinados</h3>
-            <p>Efectivo con calculadora de vuelto, transferencia/tarjeta, fiado o combinando dos o más medios en una misma venta.</p>
+            <p>Efectivo con calculadora de vuelto, transferencia/tarjeta, fiado o combinando dos o más medios en la misma venta.</p>
           </div>
-          <div class="feat-card">
-            <span class="feat-tag">Control</span>
+
+          <div class="feat-card reveal">
+            <div class="feat-ico">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 7V4a1 1 0 0 0-1-1H5a2 2 0 0 0 0 4h15a1 1 0 0 1 1 1v4h-3a2 2 0 0 0 0 4h3a1 1 0 0 0 1-1v-2a1 1 0 0 0-1-1"/><path d="M3 5v14a2 2 0 0 0 2 2h15a1 1 0 0 0 1-1v-4"/></svg>
+            </div>
             <h3>Caja por turno y gastos</h3>
-            <p>Apertura con saldo anterior, aviso si quedó una caja abierta, registro de pagos a proveedores y arqueo exacto al cerrar.</p>
+            <p>Apertura con saldo anterior, alerta si quedó una caja abierta, registro de pagos a proveedores y arqueo exacto al cerrar.</p>
           </div>
-          <div class="feat-card">
-            <span class="feat-tag">Cuenta corriente</span>
+
+          <div class="feat-card reveal">
+            <div class="feat-ico">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
+            </div>
             <h3>Clientes y fiados</h3>
-            <p>Alta rápida de clientes desde la venta, historial de compras fiadas y cobros parciales o totales que ingresan solos a la caja.</p>
+            <p>Alta rápida de clientes desde la misma venta, historial de compras fiadas y cobros parciales o totales que entran solos a caja.</p>
           </div>
-          <div class="feat-card">
-            <span class="feat-tag">Mercadería</span>
+
+          <div class="feat-card reveal">
+            <div class="feat-ico">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m7.5 4.27 9 5.15"/><path d="M21 8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16Z"/><path d="m3.3 7 8.7 5 8.7-5"/><path d="M12 22V12"/></svg>
+            </div>
             <h3>Stock y proveedores</h3>
-            <p>Precio de costo y venta, categorías, alerta de stock bajo, búsqueda de productos por código de barras y agenda de proveedores.</p>
+            <p>Precio de costo y venta, categorías, alerta de stock bajo, autocompletado por código de barras y agenda de proveedores.</p>
           </div>
-          <div class="feat-card">
-            <span class="feat-tag">Gestión</span>
+
+          <div class="feat-card reveal">
+            <div class="feat-ico">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" x2="8" y1="13" y2="13"/><line x1="16" x2="8" y1="17" y2="17"/></svg>
+            </div>
             <h3>Estadísticas y PDF A4</h3>
-            <p>Ganancia real, horarios pico, días de mayor venta, lista de reposición prioritaria y reportes formales descargables en PDF.</p>
+            <p>Ganancia real, horarios pico, días de mayor venta, lista de reposición prioritaria y reportes contables descargables en PDF.</p>
           </div>
-          <div class="feat-card">
-            <span class="feat-tag">Confiabilidad</span>
+
+          <div class="feat-card reveal">
+            <div class="feat-ico">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10"/><path d="m9 12 2 2 4-4"/></svg>
+            </div>
             <h3>100% offline y adaptable</h3>
-            <p>Base de datos local en tu PC (no se corta si se cae internet), modo claro/oscuro y pantalla adaptable a cualquier notebook o monitor.</p>
+            <p>Base de datos local en tu PC (no se frena si se cae internet), modo claro/oscuro y diseño adaptable a cualquier pantalla.</p>
           </div>
         </div>
       </div>
     </section>
 
-    <!-- ABAJO: Cómo es la prueba (15 días) + Packs con/sin lector + Contacto real -->
+    <!-- ABAJO: Prueba, Planes, FAQ y Contacto -->
     <section id="planes" class="block white">
       <div class="container">
-        <div class="sec-head">
+        <div class="sec-head reveal">
+          <span class="sec-kicker">Simple y transparente</span>
           <h2>Cómo funciona la prueba y qué incluye cada opción</h2>
           <p>
             Sin vueltas ni letra chica: voy personalmente a tu comercio en Esperanza o la zona, te lo dejo andando y lo probás trabajando de verdad.
@@ -681,17 +940,17 @@
         </div>
 
         <div class="steps-grid">
-          <div class="step-card">
+          <div class="step-card reveal">
             <div class="step-num">1</div>
             <h3>Instalación presencial</h3>
             <p>Paso por tu kiosco, instalo Kiosco Go en tu PC (Windows) y te explico cómo usarlo en 10 minutos.</p>
           </div>
-          <div class="step-card">
+          <div class="step-card reveal">
             <div class="step-num">2</div>
             <h3>Prueba de 15 días</h3>
             <p>Lo usás en el mostrador real con tus productos y tu caja. Si tenés dudas, te respondo directo por WhatsApp.</p>
           </div>
-          <div class="step-card">
+          <div class="step-card reveal">
             <div class="step-num">3</div>
             <h3>Abono mensual sin permanencia</h3>
             <p>Si te sirve, seguís mes a mes. Si algún día decidís no usarlo más, lo das de baja sin multas ni contratos atados.</p>
@@ -699,32 +958,32 @@
         </div>
 
         <div class="pricing-grid">
-          <div class="price-card featured">
+          <div class="price-card featured reveal">
             <span class="plan-tag">Más elegido si no tenés lector</span>
             <h3>Pack Arranque Completo</h3>
             <div class="price-val">$60.000</div>
             <p class="price-note">Pago inicial único · A partir del 2.º mes: <strong>$30.000 / mes</strong></p>
             <ul class="price-list">
-              <li><span>✓</span><span><strong>Lector de código de barras USB nuevo</strong> (queda de tu propiedad para siempre).</span></li>
-              <li><span>✓</span><span>Instalación presencial en Esperanza y zona + configuración inicial.</span></li>
-              <li><span>✓</span><span><strong>Primer mes de licencia incluido.</strong></span></li>
-              <li><span>✓</span><span>Soporte técnico directo por WhatsApp y actualizaciones incluidas.</span></li>
+              <li><span class="tick">✓</span><span><strong>Lector de código de barras USB nuevo</strong> (queda de tu propiedad para siempre).</span></li>
+              <li><span class="tick">✓</span><span>Instalación presencial en Esperanza y zona + configuración inicial.</span></li>
+              <li><span class="tick">✓</span><span><strong>Primer mes de licencia incluido.</strong></span></li>
+              <li><span class="tick">✓</span><span>Soporte técnico directo por WhatsApp y actualizaciones incluidas.</span></li>
             </ul>
             <a class="btn btn-primary js-wa" data-msg="Hola Ignacio, me interesa el Pack Arranque Completo de Kiosco Go ($60.000 con lector)." href="#contacto" target="_blank" rel="noopener noreferrer">
               Consultar por Pack Arranque
             </a>
           </div>
 
-          <div class="price-card">
+          <div class="price-card reveal">
             <span class="plan-tag">Si ya tenés lector de barras USB</span>
             <h3>Plan Mensual + 15 días de prueba</h3>
             <div class="price-val">$30.000 <span style="font-size:0.95rem;font-weight:500;color:var(--muted)">/ mes</span></div>
             <p class="price-note">Arrancás con <strong>15 días de prueba</strong> en tu local antes de abonar</p>
             <ul class="price-list">
-              <li><span>✓</span><span>Instalación presencial en tu computadora Windows.</span></li>
-              <li><span>✓</span><span>Todas las funciones habilitadas: ventas, caja, stock, fiados, proveedores y PDF.</span></li>
-              <li><span>✓</span><span>Funciona 100% offline si se corta internet en el local.</span></li>
-              <li><span>✓</span><span>Soporte directo por WhatsApp y sin permanencia mínima.</span></li>
+              <li><span class="tick">✓</span><span>Instalación presencial en tu computadora Windows.</span></li>
+              <li><span class="tick">✓</span><span>Todas las funciones habilitadas: ventas, caja, stock, fiados, proveedores y PDF.</span></li>
+              <li><span class="tick">✓</span><span>Funciona 100% offline si se corta internet en el local.</span></li>
+              <li><span class="tick">✓</span><span>Soporte directo por WhatsApp y sin permanencia mínima.</span></li>
             </ul>
             <a class="btn btn-outline js-wa" data-msg="Hola Ignacio, ya tengo lector y quiero probar Kiosco Go 15 días en mi comercio." href="#contacto" target="_blank" rel="noopener noreferrer">
               Coordinar prueba de 15 días
@@ -732,14 +991,39 @@
           </div>
         </div>
 
-        <div id="contacto" class="contact-card">
+        <div id="faq" class="sec-head reveal" style="margin-bottom: 18px;">
+          <span class="sec-kicker">Dudas frecuentes</span>
+          <h2>Preguntas rápidas</h2>
+        </div>
+
+        <div class="faq-list reveal">
+          <details class="faq-item">
+            <summary>¿Qué computadora necesito para usarlo?</summary>
+            <p>Cualquier PC de escritorio o notebook con Windows 10 u 11. No necesita ser nueva ni potente; Kiosco Go es liviano y responde al instante.</p>
+          </details>
+          <details class="faq-item">
+            <summary>¿Qué pasa si se corta internet en el kiosco?</summary>
+            <p>Seguís vendiendo, cobrando, anotando fiados y cerrando caja 100% normal. Toda la información se guarda localmente en tu computadora.</p>
+          </details>
+          <details class="faq-item">
+            <summary>¿Cómo se instala el lector de código de barras?</summary>
+            <p>Se enchufa directo en cualquier puerto USB y ya funciona al instante, sin instalar drivers ni programas extra. Igual te lo dejo probado en el local.</p>
+          </details>
+          <details class="faq-item">
+            <summary>¿Si algún mes me atraso pierdo mis productos o fiados?</summary>
+            <p>Nunca. Tus productos, ventas y cuentas corrientes quedan guardados de forma segura en tu PC y no se borran jamás.</p>
+          </details>
+        </div>
+
+        <div id="contacto" class="contact-card reveal">
           <div>
             <h3>Contacto directo — Ignacio Gatti</h3>
             <p>
-              Esperanza, Santa Fe y localidades de la zona · WhatsApp: <strong>3496 46-2576</strong> · Coordinamos una demostración de 5 minutos en tu mostrador.
+              Esperanza, Santa Fe y localidades de la zona · WhatsApp: <strong style="color:#fff">3496 46-2576</strong> · Escribime y coordinamos 5 minutos en tu mostrador.
             </p>
           </div>
-          <a class="btn btn-primary js-wa" href="#" target="_blank" rel="noopener noreferrer">
+          <a class="btn btn-light js-wa" href="#" target="_blank" rel="noopener noreferrer">
+            <svg class="wa-ico" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12.04 2C6.58 2 2.13 6.45 2.13 11.91c0 1.75.46 3.45 1.32 4.95L2 22l5.25-1.38c1.45.79 3.08 1.21 4.79 1.21 5.46 0 9.91-4.45 9.91-9.91C21.95 6.45 17.5 2 12.04 2zm5.77 14.02c-.24.68-1.41 1.3-1.95 1.38-.5.07-1.13.1-1.82-.11-.42-.13-.96-.31-1.65-.61-2.9-1.25-4.79-4.18-4.94-4.38-.14-.2-1.18-1.57-1.18-2.99 0-1.42.75-2.12 1.01-2.41.26-.29.58-.36.77-.36.19 0 .39 0 .56.01.18.01.42-.07.66.5.24.58.82 2 .89 2.15.07.14.12.31.02.5-.1.2-.14.31-.29.48-.14.17-.3.38-.43.51-.14.14-.29.3-.13.59.17.29.74 1.22 1.59 1.98 1.09.97 2.01 1.27 2.3 1.42.29.14.46.12.63-.07.17-.19.72-.84.91-1.13.19-.29.39-.24.65-.14.26.1 1.68.79 1.97.94.29.14.48.22.55.34.07.12.07.7-.17 1.38z"/></svg>
             Escribir por WhatsApp
           </a>
         </div>
@@ -750,16 +1034,24 @@
   <footer>
     <div class="container footer-inner">
       <span>© <span id="year"></span> Kiosco Go · Desarrollado por Ignacio Gatti (Esperanza, Santa Fe).</span>
-      <div style="display:flex;gap:16px;align-items:center">
+      <div>
         <button type="button" class="link-btn" onclick="openPrivacy()">Política de privacidad y cookies</button>
       </div>
     </div>
   </footer>
 
+  <!-- Botón flotante móvil -->
+  <div class="mobile-wa-bar">
+    <a class="btn btn-primary js-wa" href="#contacto" target="_blank" rel="noopener noreferrer" style="border-radius:99px;padding:12px 18px;box-shadow:0 10px 26px rgba(24,77,58,0.4)">
+      <svg class="wa-ico" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12.04 2C6.58 2 2.13 6.45 2.13 11.91c0 1.75.46 3.45 1.32 4.95L2 22l5.25-1.38c1.45.79 3.08 1.21 4.79 1.21 5.46 0 9.91-4.45 9.91-9.91C21.95 6.45 17.5 2 12.04 2zm5.77 14.02c-.24.68-1.41 1.3-1.95 1.38-.5.07-1.13.1-1.82-.11-.42-.13-.96-.31-1.65-.61-2.9-1.25-4.79-4.18-4.94-4.38-.14-.2-1.18-1.57-1.18-2.99 0-1.42.75-2.12 1.01-2.41.26-.29.58-.36.77-.36.19 0 .39 0 .56.01.18.01.42-.07.66.5.24.58.82 2 .89 2.15.07.14.12.31.02.5-.1.2-.14.31-.29.48-.14.17-.3.38-.43.51-.14.14-.29.3-.13.59.17.29.74 1.22 1.59 1.98 1.09.97 2.01 1.27 2.3 1.42.29.14.46.12.63-.07.17-.19.72-.84.91-1.13.19-.29.39-.24.65-.14.26.1 1.68.79 1.97.94.29.14.48.22.55.34.07.12.07.7-.17 1.38z"/></svg>
+      WhatsApp
+    </a>
+  </div>
+
   <!-- Banner de Cookies -->
   <div id="cookieBar" class="cookie-bar" role="dialog" aria-label="Aviso de cookies">
     <div>
-      Usamos únicamente una cookie técnica para recordar tu preferencia en este sitio. No utilizamos rastreadores ni publicidad de terceros.
+      Usamos únicamente una cookie técnica para recordar tu preferencia en este sitio. Sin rastreadores ni publicidad de terceros.
       <button type="button" class="link-btn" onclick="openPrivacy()">Ver detalle</button>
     </div>
     <div class="cookie-actions">
@@ -768,14 +1060,19 @@
     </div>
   </div>
 
+  <!-- Lightbox para ampliar capturas en celular/PC -->
+  <div id="lightbox" class="modal-bg" onclick="closeLightbox()">
+    <img id="lightboxImg" class="lightbox-img" src="" alt="" />
+  </div>
+
   <!-- Modal Política de Privacidad y Cookies -->
   <div id="privacyModal" class="modal-bg" onclick="closePrivacy()">
     <div class="modal-box" onclick="event.stopPropagation()">
       <h3>Política de Privacidad y Cookies</h3>
       <p><strong>1. Cookies técnicas:</strong> Este sitio guarda únicamente la cookie <code>kioscogo_consent</code> (con atributos <code>SameSite=Lax</code> y <code>Secure</code>) para recordar que ya cerraste el aviso de cookies.</p>
-      <p><strong>2. Sin rastreadores de terceros:</strong> No instalamos píxeles de publicidad, ni compartimos datos de navegación con terceros.</p>
+      <p><strong>2. Sin rastreadores de terceros:</strong> No instalamos píxeles de publicidad ni compartimos datos de navegación con terceros.</p>
       <p><strong>3. Datos del comercio en Kiosco Go:</strong> Los productos, ventas, cajas y cuentas de clientes que cargás en la aplicación de escritorio se guardan localmente en la computadora de tu comercio.</p>
-      <p><strong>4. Contacto:</strong> Por cualquier consulta podés comunicarte directamente con Ignacio Gatti (Esperanza, Santa Fe) mediante el botón de WhatsApp.</p>
+      <p><strong>4. Contacto:</strong> Por cualquier consulta podés comunicarte directamente con Ignacio Gatti (Esperanza, Santa Fe · WhatsApp 3496 46-2576).</p>
       <div style="text-align:right;margin-top:16px">
         <button type="button" class="btn btn-primary btn-sm" onclick="closePrivacy()">Entendido</button>
       </div>
@@ -792,6 +1089,17 @@
       const customMsg = a.getAttribute('data-msg') || DEFAULT_WA_MSG;
       a.setAttribute('href', 'https://wa.me/' + WHATSAPP_NUMBER + '?text=' + encodeURIComponent(customMsg));
     });
+
+    // Scroll reveal suave
+    const io = new IntersectionObserver((entries) => {
+      for (const e of entries) {
+        if (e.isIntersecting) {
+          e.target.classList.add('visible');
+          io.unobserve(e.target);
+        }
+      }
+    }, { threshold: 0.08 });
+    document.querySelectorAll('.reveal').forEach(el => io.observe(el));
 
     // Recorrido visual paso a paso
     const STEPS = [
@@ -855,6 +1163,17 @@
     }
     startTimer();
 
+    // Lightbox para ver capturas en grande
+    function openLightbox(src, alt) {
+      const img = document.getElementById('lightboxImg');
+      img.src = src;
+      img.alt = alt || 'Captura Kiosco Go';
+      document.getElementById('lightbox').classList.add('open');
+    }
+    function closeLightbox() {
+      document.getElementById('lightbox').classList.remove('open');
+    }
+
     // Cookies técnicas
     function getCookie(name) {
       const m = document.cookie.match(new RegExp('(?:^|; )' + name + '=([^;]*)'));
@@ -872,6 +1191,9 @@
 
     function openPrivacy() { document.getElementById('privacyModal').classList.add('open'); }
     function closePrivacy() { document.getElementById('privacyModal').classList.remove('open'); }
+    window.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape') { closeLightbox(); closePrivacy(); }
+    });
   </script>
 </body>
 </html>
