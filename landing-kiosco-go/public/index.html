@@ -268,6 +268,42 @@
     }
     .demo-caption strong { color: var(--ink); }
 
+    /* Features Grid */
+    .features-grid {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 14px;
+    }
+    .feat-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 18px;
+    }
+    .feat-tag {
+      display: inline-block;
+      font-size: 0.72rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.5px;
+      color: var(--primary);
+      background: var(--primary-soft);
+      padding: 3px 8px;
+      border-radius: 5px;
+      margin-bottom: 9px;
+    }
+    .feat-card h3 {
+      margin: 0 0 6px;
+      font-size: 0.96rem;
+      color: var(--ink);
+    }
+    .feat-card p {
+      margin: 0;
+      font-size: 0.87rem;
+      color: var(--muted);
+      line-height: 1.48;
+    }
+
     /* Trial Steps */
     .steps-grid {
       display: grid;
@@ -437,6 +473,9 @@
     .modal-box h3 { margin: 0 0 10px; }
     .modal-box p { font-size: 0.9rem; color: var(--muted); margin: 0 0 10px; }
 
+    @media (max-width: 960px) {
+      .features-grid { grid-template-columns: repeat(2, 1fr); }
+    }
     @media (max-width: 860px) {
       .hero-grid, .pricing-grid, .steps-grid { grid-template-columns: 1fr; }
       .demo-tabs { grid-template-columns: 1fr 1fr; }
@@ -444,7 +483,7 @@
       .hero { padding: 30px 0; }
     }
     @media (max-width: 520px) {
-      .demo-tabs { grid-template-columns: 1fr; }
+      .demo-tabs, .features-grid { grid-template-columns: 1fr; }
       .hero-actions .btn { width: 100%; }
     }
   </style>
@@ -576,8 +615,63 @@
       </div>
     </section>
 
+    <!-- FUNCIONES COMPLETAS: Todo lo que incluye el sistema -->
+    <section id="funciones" class="block">
+      <div class="container">
+        <div class="sec-head">
+          <h2>Todo lo que incluye Kiosco Go</h2>
+          <p>
+            Herramientas pensadas para el movimiento real de un kiosco, despensa o almacén, sin menús complicados.
+          </p>
+        </div>
+
+        <div class="features-grid">
+          <div class="feat-card">
+            <span class="feat-tag">Mostrador</span>
+            <h3>Ventas rápidas y atajos</h3>
+            <p>Compatible con lector USB, búsqueda por nombre o marca y cobro con doble Enter o teclas configurables sin soltar el teclado.</p>
+          </div>
+          <div class="feat-card">
+            <span class="feat-tag">Fiambres y sueltos</span>
+            <h3>Venta por unidad o peso</h3>
+            <p>Cargás productos por kilo, ingresás los gramos al cobrar y calcula automáticamente el importe y el descuento de stock.</p>
+          </div>
+          <div class="feat-card">
+            <span class="feat-tag">Cobros</span>
+            <h3>Pagos combinados</h3>
+            <p>Efectivo con calculadora de vuelto, transferencia/tarjeta, fiado o combinando dos o más medios en una misma venta.</p>
+          </div>
+          <div class="feat-card">
+            <span class="feat-tag">Control</span>
+            <h3>Caja por turno y gastos</h3>
+            <p>Apertura con saldo anterior, aviso si quedó una caja abierta, registro de pagos a proveedores y arqueo exacto al cerrar.</p>
+          </div>
+          <div class="feat-card">
+            <span class="feat-tag">Cuenta corriente</span>
+            <h3>Clientes y fiados</h3>
+            <p>Alta rápida de clientes desde la venta, historial de compras fiadas y cobros parciales o totales que ingresan solos a la caja.</p>
+          </div>
+          <div class="feat-card">
+            <span class="feat-tag">Mercadería</span>
+            <h3>Stock y proveedores</h3>
+            <p>Precio de costo y venta, categorías, alerta de stock bajo, búsqueda de productos por código de barras y agenda de proveedores.</p>
+          </div>
+          <div class="feat-card">
+            <span class="feat-tag">Gestión</span>
+            <h3>Estadísticas y PDF A4</h3>
+            <p>Ganancia real, horarios pico, días de mayor venta, lista de reposición prioritaria y reportes formales descargables en PDF.</p>
+          </div>
+          <div class="feat-card">
+            <span class="feat-tag">Confiabilidad</span>
+            <h3>100% offline y adaptable</h3>
+            <p>Base de datos local en tu PC (no se corta si se cae internet), modo claro/oscuro y pantalla adaptable a cualquier notebook o monitor.</p>
+          </div>
+        </div>
+      </div>
+    </section>
+
     <!-- ABAJO: Cómo es la prueba (15 días) + Packs con/sin lector + Contacto real -->
-    <section id="planes" class="block">
+    <section id="planes" class="block white">
       <div class="container">
         <div class="sec-head">
           <h2>Cómo funciona la prueba y qué incluye cada opción</h2>
