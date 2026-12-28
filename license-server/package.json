@@ -13,5 +13,9 @@
     "@cloudflare/workers-types": "^4.20250101.0",
     "typescript": "^5.7.0",
     "wrangler": "^3.100.0"
+  },
+  "dependencies": {
+    "@types/qrcode-generator": "^0.0.16",
+    "qrcode-generator": "^2.0.4"
   }
 }

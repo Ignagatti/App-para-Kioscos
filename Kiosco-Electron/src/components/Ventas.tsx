@@ -47,17 +47,42 @@ export default function Ventas({ session, quickPayKey = 'F12' }: VentasProps) {
         
         const handleKeyDown = (e: KeyboardEvent) => {
             if (Swal.isVisible()) return;
+            if (isPaymentModalOpen || isSplitModalOpen) return;
+
             if (e.key === quickPayKey && cart.length > 0 && session) {
                 handleCompleteSale('EFECTIVO');
+                return;
             }
             if (e.key === 'Escape') {
                 setSearchResults([]);
                 setSaleSearch('');
+                saleInputRef.current?.focus();
+                return;
+            }
+            // Doble Enter global para cobrar aunque el foco no esté en el input del escáner
+            if (e.key === 'Enter' && cart.length > 0 && session) {
+                const active = document.activeElement as HTMLElement | null;
+                // Si el foco está en el input de búsqueda, lo maneja handleSaleSearch
+                if (active === saleInputRef.current) return;
+                // Si está escribiendo en otro input/textarea, no interferir
+                if (active && (active.tagName === 'INPUT' || active.tagName === 'TEXTAREA')) return;
+
+                e.preventDefault();
+                const now = Date.now();
+                const timeDiff = now - lastEnterTime.current;
+                if (timeDiff < 550) {
+                    setIsPaymentModalOpen(true);
+                    lastEnterTime.current = 0;
+                } else {
+                    lastEnterTime.current = now;
+                    const Toast = MySwal.mixin({ toast: true, position: 'top-end', showConfirmButton: false, timer: 1000 });
+                    Toast.fire({ icon: 'info', title: 'Presioná ENTER de nuevo para cobrar' });
+                }
             }
         };
         window.addEventListener('keydown', handleKeyDown);
         return () => window.removeEventListener('keydown', handleKeyDown);
-    }, [cart, session, selectedClient, quickPayKey]);
+    }, [cart, session, selectedClient, quickPayKey, isPaymentModalOpen, isSplitModalOpen]);
 
     // Búsqueda en tiempo real (debounce desde la primer letra)
     useEffect(() => {
@@ -551,10 +576,12 @@ export default function Ventas({ session, quickPayKey = 'F12' }: VentasProps) {
             }
             return item;
         }));
+        saleInputRef.current?.focus();
     };
 
     const removeFromCart = (cartId: number) => {
         setCart(prev => prev.filter(item => (item.cartId || item.id) !== cartId));
+        saleInputRef.current?.focus();
     };
 
 
@@ -670,7 +697,10 @@ export default function Ventas({ session, quickPayKey = 'F12' }: VentasProps) {
                     </div>
                     <select 
                         value={selectedClient || ''} 
-                        onChange={(e) => setSelectedClient(e.target.value ? Number(e.target.value) : null)}
+                        onChange={(e) => {
+                            setSelectedClient(e.target.value ? Number(e.target.value) : null);
+                            saleInputRef.current?.focus();
+                        }}
                         style={{ width: '100%', padding: '10px', backgroundColor: 'var(--bg-main)', color: 'var(--text-primary)', border: '1px solid var(--border)', borderRadius: '8px' }}
                     >
                         <option value="">Consumidor Final</option>

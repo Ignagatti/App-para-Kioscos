@@ -1,3 +1,5 @@
+import qrcode from 'qrcode-generator';
+
 export interface Env {
     DB: D1Database;
     LICENSE_PRIVATE_KEY: string; // PKCS8 DER en base64 (solo en Cloudflare Secrets)
@@ -117,6 +119,13 @@ function generateActivationCode(): string {
         return Array.from(buf, b => chars[b % chars.length]).join('');
     };
     return `KIOSCO-${part(4)}-${part(4)}`;
+}
+
+function generateQrSvg(text: string): string {
+    const qr = qrcode(0, 'M');
+    qr.addData(text);
+    qr.make();
+    return qr.createSvgTag({ cellSize: 6, margin: 4, scalable: true });
 }
 
 function isExpiredDate(venceEl: string): boolean {
@@ -285,7 +294,7 @@ export default {
                 const telefono = (body.telefono || '').trim().slice(0, 30);
                 const notas = (body.notas || '').trim().slice(0, 200);
                 const hwidRaw = (body.hwid || '').trim().toUpperCase();
-                const dias = Math.max(1, Math.min(365, Math.floor(Number(body.dias) || 30)));
+                const dias = Math.max(1, Math.min(3650, Math.floor(Number(body.dias) || 30)));
 
                 if (!nombre) return json({ ok: false, error: 'El nombre del kiosco es obligatorio.' }, 400);
                 if (hwidRaw && !/^[A-F0-9]{16,64}$/.test(hwidRaw)) {
@@ -313,7 +322,7 @@ export default {
             if (req.method === 'POST' && renewMatch) {
                 const id = Number(renewMatch[1]);
                 const body = await req.json().catch(() => ({})) as { dias?: number };
-                const dias = Math.max(1, Math.min(365, Math.floor(Number(body.dias) || 30)));
+                const dias = Math.max(1, Math.min(3650, Math.floor(Number(body.dias) || 30)));
                 const row = await env.DB.prepare('SELECT * FROM licencias WHERE id = ?').bind(id).first<LicenseRow>();
                 if (!row) return json({ ok: false, error: 'Licencia no encontrada.' }, 404);
 
@@ -342,6 +351,19 @@ export default {
                 await env.DB.prepare("UPDATE licencias SET hwid = NULL, hostname = NULL, estado = 'PENDIENTE' WHERE id = ?")
                     .bind(id).run();
                 return json({ ok: true });
+            }
+
+            const qrMatch = pathname.match(/^\/api\/admin\/licenses\/(\d+)\/qr$/);
+            if (req.method === 'GET' && qrMatch) {
+                const id = Number(qrMatch[1]);
+                const row = await env.DB.prepare('SELECT codigo_activacion, nombre_kiosco FROM licencias WHERE id = ?').bind(id).first<{ codigo_activacion: string; nombre_kiosco: string }>();
+                if (!row) return json({ ok: false, error: 'Licencia no encontrada.' }, 404);
+                return json({
+                    ok: true,
+                    codigo: row.codigo_activacion,
+                    nombre_kiosco: row.nombre_kiosco,
+                    qrSvg: generateQrSvg(row.codigo_activacion),
+                });
             }
 
             const offlineMatch = pathname.match(/^\/api\/admin\/licenses\/(\d+)\/offline-file$/);
@@ -413,6 +435,9 @@ const ADMIN_HTML = `<!DOCTYPE html>
     .code-wrap { display: inline-flex; align-items: center; gap: 6px; flex-wrap: wrap; }
     .code { font-family: monospace; background: #0a0c0b; padding: 5px 9px; border-radius: 6px; color: var(--primary-l); font-weight: 700; font-size: 0.92rem; }
     .copy-btn { min-height: 30px; padding: 4px 9px; font-size: 0.78rem; background: var(--card); border: 1px solid var(--border); color: var(--text); }
+    .qr-overlay { position: fixed; inset: 0; background: rgba(0,0,0,0.82); display: none; align-items: center; justify-content: center; padding: 16px; z-index: 999; }
+    .qr-card { background: #fff; color: #111; border-radius: 18px; padding: 22px; width: 100%; max-width: 340px; text-align: center; box-shadow: 0 20px 50px rgba(0,0,0,0.6); }
+    .qr-box svg { width: 230px; height: 230px; max-width: 100%; display: block; margin: 10px auto; }
     .actions { display: grid; grid-template-columns: repeat(auto-fit, minmax(110px, 1fr)); gap: 7px; margin-top: 12px; }
     .actions button { min-height: 40px; padding: 8px 10px; font-size: 0.84rem; }
     .muted { color: var(--muted); font-size: 0.82rem; }
@@ -452,11 +477,7 @@ const ADMIN_HTML = `<!DOCTYPE html>
           <input id="kNombre" maxlength="80" placeholder="Nombre del kiosco *" />
           <input id="kTel" maxlength="30" inputmode="tel" placeholder="WhatsApp / Teléfono" />
           <input id="kHwid" maxlength="64" placeholder="HWID de PC (opcional, para re-vincular)" />
-          <select id="kDias">
-            <option value="30">1 Mes (30 días)</option>
-            <option value="15">Prueba (15 días)</option>
-            <option value="90">Promo 3 Meses (90 días)</option>
-          </select>
+          <input id="kDias" type="number" min="1" max="3650" value="30" inputmode="numeric" placeholder="Días (ej: 15, 30, 90)" />
           <button onclick="createLicense()">Generar Código</button>
         </div>
       </div>
@@ -469,6 +490,16 @@ const ADMIN_HTML = `<!DOCTYPE html>
         <input id="searchBox" placeholder="Buscar por nombre, teléfono o código..." oninput="renderList()" style="margin-bottom:12px" />
         <div id="list"></div>
       </div>
+    </div>
+  </div>
+
+  <div id="qrModal" class="qr-overlay" onclick="closeQr()">
+    <div class="qr-card" onclick="event.stopPropagation()">
+      <div id="qrTitle" style="font-weight:800;font-size:1.05rem;margin-bottom:4px"></div>
+      <div style="font-size:0.8rem;color:#555;margin-bottom:6px">Escaneá con el lector USB en la pantalla de activación</div>
+      <div id="qrBox" class="qr-box"></div>
+      <div id="qrCodeText" style="font-family:monospace;font-weight:800;font-size:1.1rem;letter-spacing:1px;margin:8px 0 14px;color:#111"></div>
+      <button onclick="closeQr()" style="width:100%;background:#236b52">Cerrar</button>
     </div>
   </div>
 
@@ -550,7 +581,8 @@ const ADMIN_HTML = `<!DOCTYPE html>
           '</div>' +
           '<div class="row" style="margin-top:8px">' +
             '<div class="code-wrap"><span class="code">' + esc(l.codigo_activacion) + '</span>' +
-            '<button class="copy-btn" onclick="copyCode(\\'' + esc(l.codigo_activacion) + '\\', this)">Copiar</button></div>' +
+            '<button class="copy-btn" onclick="copyCode(\\'' + esc(l.codigo_activacion) + '\\', this)">Copiar</button>' +
+            '<button class="copy-btn" onclick="showQr(' + l.id + ')">QR</button></div>' +
             '<div class="muted">Vence: <strong style="color:var(--text)">' + esc(l.vence_el) + '</strong></div>' +
           '</div>' +
           '<div class="muted" style="margin-top:6px">' +
@@ -559,7 +591,7 @@ const ADMIN_HTML = `<!DOCTYPE html>
           '</div>' +
           '<div class="actions">' +
             '<button onclick="renew(' + l.id + ', 30)">+1 Mes</button>' +
-            '<button class="sec" onclick="renew(' + l.id + ', 15)">+15 Días</button>' +
+            '<button class="sec" onclick="renewCustom(' + l.id + ')">+ Días</button>' +
             (l.hwid ? '<button class="sec" onclick="downloadOffline(' + l.id + ')">Offline (.lic)</button>' : '') +
             '<button class="warn" onclick="toggle(' + l.id + ')">' + (l.estado === 'SUSPENDIDA' ? 'Reactivar' : 'Suspender') + '</button>' +
             '<button class="sec" onclick="resetHwid(' + l.id + ')">Cambiar PC</button>' +
@@ -591,11 +623,41 @@ const ADMIN_HTML = `<!DOCTYPE html>
         document.getElementById('kTel').value = '';
         document.getElementById('kHwid').value = '';
         navigator.clipboard?.writeText(res.codigo_activacion).catch(() => {});
-        alert((hwid ? 'PC re-vinculada! ' : '') + 'Código generado y copiado: ' + res.codigo_activacion + ' (vence ' + res.vence_el + ')');
-        loadLicenses();
+        await loadLicenses();
+        if (res.id && !hwid) {
+          showQr(res.id);
+        } else {
+          alert((hwid ? 'PC re-vinculada! ' : '') + 'Código generado y copiado: ' + res.codigo_activacion + ' (vence ' + res.vence_el + ')');
+        }
       } catch (e) {
         alert(e.message || 'Error al crear licencia');
       }
+    }
+
+    async function showQr(id) {
+      try {
+        const res = await api('/api/admin/licenses/' + id + '/qr');
+        document.getElementById('qrTitle').textContent = res.nombre_kiosco || 'Kiosco Go';
+        document.getElementById('qrBox').innerHTML = res.qrSvg;
+        document.getElementById('qrCodeText').textContent = res.codigo;
+        document.getElementById('qrModal').style.display = 'flex';
+      } catch (e) {
+        alert(e.message || 'Error al generar QR');
+      }
+    }
+
+    function closeQr() {
+      document.getElementById('qrModal').style.display = 'none';
+    }
+
+    async function renewCustom(id) {
+      const val = prompt('¿Cuántos días querés sumar? (ej: 7, 15, 30, 45, 365)', '30');
+      if (val === null) return;
+      const dias = parseInt(val, 10);
+      if (!Number.isFinite(dias) || dias < 1 || dias > 3650) {
+        return alert('Ingresá un número válido entre 1 y 3650 días.');
+      }
+      await renew(id, dias);
     }
 
     async function renew(id, dias) {
