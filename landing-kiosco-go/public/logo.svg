@@ -1,0 +1,39 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+  <defs>
+    <linearGradient id="kgBg" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#2b7e61"/>
+      <stop offset="100%" stop-color="#1b5440"/>
+    </linearGradient>
+  </defs>
+  <!-- Rounded square app icon background -->
+  <rect x="24" y="24" width="464" height="464" rx="108" fill="url(#kgBg)"/>
+  <rect x="26" y="26" width="460" height="460" rx="106" fill="none" stroke="rgba(255,255,255,0.14)" stroke-width="4"/>
+
+  <!-- Minimalist shopping bag (matches in-app Lucide ShoppingBag style) -->
+  <!-- Bag body -->
+  <path
+    d="M148 186 H364 L384 374 C386 392 372 408 354 408 H158 C140 408 126 392 128 374 Z"
+    fill="none"
+    stroke="#FFFFFF"
+    stroke-width="26"
+    stroke-linejoin="round"
+    stroke-linecap="round"
+  />
+  <!-- Bag handle -->
+  <path
+    d="M196 186 V154 C196 121 223 96 256 96 C289 96 316 121 316 154 V186"
+    fill="none"
+    stroke="#FFFFFF"
+    stroke-width="26"
+    stroke-linecap="round"
+  />
+  <!-- Clean checkmark inside bag (control / speed / reliability) -->
+  <path
+    d="M206 298 L242 334 L314 260"
+    fill="none"
+    stroke="#FFFFFF"
+    stroke-width="26"
+    stroke-linecap="round"
+    stroke-linejoin="round"
+  />
+</svg>
