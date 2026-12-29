@@ -173,6 +173,9 @@ export default function Ventas({
         }
         if (cartRef.current.length === 0) return;
         if (metodoPago === 'FIADO' && !selectedClient && !clientIdOverride) {
+            // La búsqueda de cliente se dibuja dentro del modal de cobro: abrirlo también
+            // si el botón Fiado se apretó desde el panel principal.
+            setIsPaymentModalOpen(true);
             setIsClientSearchOpen(true);
             setTimeout(() => clientSearchRef.current?.focus(), 50);
             return;

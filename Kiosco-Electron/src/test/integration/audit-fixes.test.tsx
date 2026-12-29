@@ -57,6 +57,22 @@ describe('Audit fixes regression tests', () => {
         (window.api.db.searchProducts as any).mockResolvedValue([mockProduct]);
     });
 
+    it('shows the client search when clicking "Fiado" from the main panel without a client', async () => {
+        (window.api.db.getClients as any).mockResolvedValue([{ id: 5, nombre: 'Juana Pérez', telefono: '', saldo: 0 }]);
+
+        render(<Ventas session={mockSession} />);
+        const searchInput = screen.getByPlaceholderText(/Escaneá un código/i);
+        fireEvent.change(searchInput, { target: { value: '7790001' } });
+        fireEvent.keyDown(searchInput, { key: 'Enter' });
+        await waitFor(() => screen.getByText('Coca Cola 1.5L'));
+
+        expect(screen.queryByText('Buscar Cliente')).toBeNull();
+        fireEvent.click(screen.getByRole('button', { name: /Fiado/i }));
+
+        await waitFor(() => expect(screen.getByText('Buscar Cliente')).toBeTruthy());
+        expect(window.api.db.createSale).not.toHaveBeenCalled();
+    });
+
     it('prevents double-charging when clicking "Otros" twice rapidly', async () => {
         let resolveSale!: (v: any) => void;
         (window.api.db.createSale as any).mockImplementation(
