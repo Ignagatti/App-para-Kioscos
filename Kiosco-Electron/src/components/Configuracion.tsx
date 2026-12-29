@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react';
-import { Keyboard, RotateCcw } from 'lucide-react';
+import { Keyboard, RotateCcw, HardDrive, Download, FolderOpen } from 'lucide-react';
 import type { Shortcuts } from '../hooks/useShortcuts';
 import { DEFAULT_SHORTCUTS } from '../hooks/useShortcuts';
 import Swal from 'sweetalert2';
@@ -39,6 +39,45 @@ const SHORTCUT_DEFS: { key: keyof Shortcuts; label: string; description: string 
 
 export default function Configuracion({ shortcuts, onShortcutChange, onReset }: ConfiguracionProps) {
     const [listening, setListening] = useState<keyof Shortcuts | null>(null);
+    const [backupInfo, setBackupInfo] = useState<{ folder: string; lastBackup: string | null; count: number } | null>(null);
+    const [exportingBackup, setExportingBackup] = useState(false);
+
+    useEffect(() => {
+        window.api.backup?.getInfo?.().then(setBackupInfo).catch(() => {});
+    }, []);
+
+    const handleExportBackup = async () => {
+        if (!window.api.backup?.exportBackup) return;
+        setExportingBackup(true);
+        try {
+            const res = await window.api.backup.exportBackup();
+            if (!res.canceled && res.filePath) {
+                MySwal.fire({
+                    icon: 'success',
+                    title: 'Copia de seguridad guardada',
+                    text: `Se guardó correctamente en:\n${res.filePath}`,
+                    background: 'var(--bg-card)',
+                    color: 'var(--text-primary)',
+                    confirmButtonColor: '#2d7a5f',
+                });
+            }
+        } catch (err) {
+            console.error('Error exportando respaldo:', err);
+            MySwal.fire({
+                icon: 'error',
+                title: 'Error al exportar',
+                text: 'No se pudo generar la copia de seguridad.',
+                background: 'var(--bg-card)',
+                color: 'var(--text-primary)',
+            });
+        } finally {
+            setExportingBackup(false);
+        }
+    };
+
+    const handleOpenBackupFolder = async () => {
+        await window.api.backup?.openFolder?.();
+    };
 
     // Global capture-phase listener — fires before App.tsx's handler so F1-F5 don't switch tabs
     useEffect(() => {
@@ -105,6 +144,55 @@ export default function Configuracion({ shortcuts, onShortcutChange, onReset }: 
     return (
         <div style={{ height: '100%', overflowY: 'auto' }}>
             <div style={{ maxWidth: '700px' }}>
+
+                {/* Copias de seguridad */}
+                <div style={{ display: 'flex', alignItems: 'center', gap: '14px', marginBottom: '16px' }}>
+                    <HardDrive size={26} color="var(--primary)" />
+                    <div>
+                        <h3 style={{ margin: 0, fontSize: '1.25rem' }}>Copia de Seguridad</h3>
+                        <p style={{ margin: '4px 0 0', fontSize: '0.875rem', color: 'var(--text-secondary)' }}>
+                            El sistema guarda un respaldo automático diario (últimos 7 días). Podés exportar una copia a un pendrive o carpeta de Google Drive.
+                        </p>
+                    </div>
+                </div>
+
+                <Section title="Respaldo de Base de Datos" style={{ marginBottom: '32px' }}>
+                    <div style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
+                        <div style={{ fontSize: '0.88rem', color: 'var(--text-secondary)' }}>
+                            {backupInfo?.lastBackup ? (
+                                <>Último respaldo automático: <strong style={{ color: 'var(--text-primary)' }}>{backupInfo.lastBackup}</strong> ({backupInfo.count} {backupInfo.count === 1 ? 'archivo' : 'archivos'} guardados)</>
+                            ) : (
+                                <>Respaldo automático diario activo al abrir el programa.</>
+                            )}
+                        </div>
+                        <div style={{ display: 'flex', gap: '10px', flexWrap: 'wrap' }}>
+                            <button
+                                className="btn btn-primary"
+                                onClick={handleExportBackup}
+                                disabled={exportingBackup}
+                                style={{ display: 'inline-flex', alignItems: 'center', gap: '8px' }}
+                            >
+                                <Download size={16} />
+                                {exportingBackup ? 'Guardando...' : 'Exportar copia de seguridad (.db)'}
+                            </button>
+                            <button
+                                className="btn"
+                                onClick={handleOpenBackupFolder}
+                                style={{
+                                    display: 'inline-flex',
+                                    alignItems: 'center',
+                                    gap: '8px',
+                                    backgroundColor: 'transparent',
+                                    border: '1px solid var(--border)',
+                                    color: 'var(--text-primary)',
+                                }}
+                            >
+                                <FolderOpen size={16} />
+                                Abrir carpeta de respaldos
+                            </button>
+                        </div>
+                    </div>
+                </Section>
 
                 {/* Header */}
                 <div style={{ display: 'flex', alignItems: 'center', gap: '14px', marginBottom: '28px' }}>

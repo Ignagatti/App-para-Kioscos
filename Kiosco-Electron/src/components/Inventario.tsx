@@ -139,11 +139,18 @@ export default function Inventario() {
                 color: 'var(--text-primary)'
             });
             loadData();
-        } catch (error) {
+        } catch (error: any) {
             console.error("Error saving:", error);
+            const rawMsg = typeof error?.message === 'string'
+                ? error.message.replace(/^Error invoking remote method '[^']+':\s*(Error:\s*)?/i, '')
+                : '';
+            const text = rawMsg.includes('UNIQUE constraint failed')
+                ? `Ya existe un producto con el código de barras "${editingProduct.codigo_barras}".`
+                : (rawMsg || 'No se pudo guardar el producto.');
             MySwal.fire({
                 icon: 'error',
                 title: 'Error al guardar',
+                text,
                 background: 'var(--bg-card)',
                 color: 'var(--text-primary)'
             });
@@ -417,7 +424,11 @@ export default function Inventario() {
                                         onKeyDown={blockInvalidNumberKeys}
                                         onChange={e => {
                                             const clean = sanitizePositiveNumber(e.target.value);
-                                            editingProduct?.es_por_kilo ? setInputPrecioKilo(clean) : setInputPrecio(clean);
+                                            if (editingProduct?.es_por_kilo) {
+                                                setInputPrecioKilo(clean);
+                                            } else {
+                                                setInputPrecio(clean);
+                                            }
                                         }}
                                         style={{ width: '100%', padding: '10px', backgroundColor: 'var(--bg-main)', border: '1px solid var(--border)', borderRadius: '8px', color: 'var(--text-primary)', boxSizing: 'border-box' }}
                                     />

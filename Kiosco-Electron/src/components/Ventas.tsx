@@ -2,29 +2,43 @@ import React, { useState, useRef, useEffect } from 'react';
 import { Search, ShoppingCart, Trash2, Banknote, CreditCard, User, AlertCircle, Layers } from 'lucide-react';
 import Swal from 'sweetalert2';
 import withReactContent from 'sweetalert2-react-content';
-import type { Product, SessionStatus, Client } from '../types/electron';
+import type { Product, SessionStatus, Client, CartItem } from '../types/electron';
 import { blockInvalidNumberKeys, sanitizePositiveNumber } from '../utils/numberInput';
 
 const MySwal = withReactContent(Swal);
 
-interface CartItem extends Product {
-    cantidad: number;
-    subtotal: number;
-    cartId?: number;
-}
-
 interface VentasProps {
     session: SessionStatus | null;
     quickPayKey?: string;
+    cart?: CartItem[];
+    setCart?: React.Dispatch<React.SetStateAction<CartItem[]>>;
+    selectedClient?: number | null;
+    setSelectedClient?: React.Dispatch<React.SetStateAction<number | null>>;
 }
 
-export default function Ventas({ session, quickPayKey = 'F12' }: VentasProps) {
-    const [cart, setCart] = useState<CartItem[]>([]);
+export default function Ventas({
+    session,
+    quickPayKey = 'F12',
+    cart: controlledCart,
+    setCart: setControlledCart,
+    selectedClient: controlledClient,
+    setSelectedClient: setControlledClient,
+}: VentasProps) {
+    const [internalCart, setInternalCart] = useState<CartItem[]>([]);
+    const cart = controlledCart ?? internalCart;
+    const setCart = setControlledCart ?? setInternalCart;
     const cartRef = useRef<CartItem[]>([]);
     cartRef.current = cart;
+
+    const [internalSelectedClient, setInternalSelectedClient] = useState<number | null>(null);
+    const selectedClient = controlledClient !== undefined ? controlledClient : internalSelectedClient;
+    const setSelectedClient = setControlledClient ?? setInternalSelectedClient;
+
+    const isSubmittingRef = useRef(false);
+    const [isSubmitting, setIsSubmitting] = useState(false);
+
     const [saleSearch, setSaleSearch] = useState('');
     const [clients, setClients] = useState<Client[]>([]);
-    const [selectedClient, setSelectedClient] = useState<number | null>(null);
     const saleInputRef = useRef<HTMLInputElement>(null);
 
     const [searchResults, setSearchResults] = useState<Product[]>([]);
@@ -152,70 +166,66 @@ export default function Ventas({ session, quickPayKey = 'F12' }: VentasProps) {
     };
 
     const handleCompleteSale = async (metodoPago: string, clientIdOverride?: number | null) => {
+        if (isSubmittingRef.current) return;
         if (!session) {
             MySwal.fire('Error', 'Debes abrir la caja primero.', 'error');
             return;
         }
+        if (cartRef.current.length === 0) return;
         if (metodoPago === 'FIADO' && !selectedClient && !clientIdOverride) {
             setIsClientSearchOpen(true);
             setTimeout(() => clientSearchRef.current?.focus(), 50);
             return;
         }
 
-        const total = cart.reduce((acc, item) => acc + (item.subtotal || 0), 0);
-
-        // Pago mixto: cliente seleccionado + método efectivo u otros
-        if (selectedClient && (metodoPago === 'EFECTIVO' || metodoPago === 'OTROS')) {
-            const { value: abonoStr, isConfirmed } = await MySwal.fire({
-                title: 'Pago con Cliente',
-                html: `<p style="margin-bottom:8px">Total: <strong style="font-size:1.2rem">$${total.toLocaleString()}</strong></p>
-                       <p style="margin:0;opacity:0.75;font-size:0.9rem">¿Cuánto abona ahora? (0 = todo a fiado)</p>`,
-                input: 'number',
-                inputPlaceholder: `Máximo $${total.toLocaleString()}`,
-                showCancelButton: true,
-                confirmButtonText: 'Confirmar',
-                cancelButtonText: 'Cancelar',
-                confirmButtonColor: '#2d7a5f',
-                cancelButtonColor: '#3a3f3c',
-                background: 'var(--bg-card)',
-                color: 'var(--text-primary)',
-                inputAttributes: { min: '0', step: '0.01' },
-                didOpen: () => {
-                    const inp = Swal.getInput();
-                    if (inp) inp.addEventListener('keydown', blockInvalidNumberKeys);
-                },
-                inputValidator: (value) => {
-                    if (value === '' || value === null) return 'Ingresá un monto (puede ser 0).';
-                    const n = parseFloat(value);
-                    if (isNaN(n) || n < 0) return 'Ingresá un número válido mayor o igual a 0.';
-                    if (n > total) return `El monto no puede superar el total de $${total.toLocaleString()}.`;
-                }
-            });
-
-            if (!isConfirmed) return;
-
-            const abono = parseFloat(abonoStr);
-            const deuda = Math.round((total - abono) * 100) / 100;
-
-            try {
-                if (abono <= 0) {
-                    // Todo va a fiado
-                    await finalizeSale(total, 'FIADO', selectedClient);
-                } else if (deuda <= 0) {
-                    // Paga el total completo: venta normal sin deuda
-                    await finalizeSale(total, metodoPago, null);
-                } else {
-                    // Pago mixto atómico: abona una parte ahora y el resto queda como fiado vinculado al cliente
-                    await finalizeSale(total, metodoPago, selectedClient, deuda);
-                }
-            } catch (error) {
-                console.error("Error al completar venta:", error);
-                MySwal.fire('Error', 'Hubo un error al procesar la venta.', 'error');
-            }
-            return;
-        }
+        isSubmittingRef.current = true;
+        setIsSubmitting(true);
+        const total = cartRef.current.reduce((acc, item) => acc + (item.subtotal || 0), 0);
 
         try {
+            // Pago mixto: cliente seleccionado + método efectivo u otros
+            if (selectedClient && (metodoPago === 'EFECTIVO' || metodoPago === 'OTROS')) {
+                const { value: abonoStr, isConfirmed } = await MySwal.fire({
+                    title: 'Pago con Cliente',
+                    html: `<p style="margin-bottom:8px">Total: <strong style="font-size:1.2rem">$${total.toLocaleString()}</strong></p>
+                           <p style="margin:0;opacity:0.75;font-size:0.9rem">¿Cuánto abona ahora? (0 = todo a fiado)</p>`,
+                    input: 'number',
+                    inputPlaceholder: `Máximo $${total.toLocaleString()}`,
+                    showCancelButton: true,
+                    confirmButtonText: 'Confirmar',
+                    cancelButtonText: 'Cancelar',
+                    confirmButtonColor: '#2d7a5f',
+                    cancelButtonColor: '#3a3f3c',
+                    background: 'var(--bg-card)',
+                    color: 'var(--text-primary)',
+                    inputAttributes: { min: '0', step: '0.01' },
+                    didOpen: () => {
+                        const inp = Swal.getInput();
+                        if (inp) inp.addEventListener('keydown', blockInvalidNumberKeys);
+                    },
+                    inputValidator: (value) => {
+                        if (value === '' || value === null) return 'Ingresá un monto (puede ser 0).';
+                        const n = parseFloat(value);
+                        if (isNaN(n) || n < 0) return 'Ingresá un número válido mayor o igual a 0.';
+                        if (n > total) return `El monto no puede superar el total de $${total.toLocaleString()}.`;
+                    }
+                });
+
+                if (!isConfirmed) return;
+
+                const abono = parseFloat(abonoStr);
+                const deuda = Math.round((total - abono) * 100) / 100;
+
+                if (abono <= 0) {
+                    await finalizeSale(total, 'FIADO', selectedClient);
+                } else if (deuda <= 0) {
+                    await finalizeSale(total, metodoPago, null);
+                } else {
+                    await finalizeSale(total, metodoPago, selectedClient, deuda);
+                }
+                return;
+            }
+
             if (metodoPago === 'EFECTIVO') {
                 const { isConfirmed } = await MySwal.fire({
                     title: 'Cobro en Efectivo',
@@ -275,6 +285,9 @@ export default function Ventas({ session, quickPayKey = 'F12' }: VentasProps) {
         } catch (error) {
             console.error("Error al completar venta:", error);
             MySwal.fire('Error', 'Hubo un error al procesar la venta.', 'error');
+        } finally {
+            isSubmittingRef.current = false;
+            setIsSubmitting(false);
         }
     };
 
@@ -326,8 +339,8 @@ export default function Ventas({ session, quickPayKey = 'F12' }: VentasProps) {
 
     const handleSplitSubmit = async (e: React.FormEvent) => {
         e.preventDefault();
-        if (!session || cart.length === 0) return;
-        const total = Math.round(cart.reduce((acc, item) => acc + (item.subtotal || 0), 0) * 100) / 100;
+        if (isSubmittingRef.current || !session || cartRef.current.length === 0) return;
+        const total = Math.round(cartRef.current.reduce((acc, item) => acc + (item.subtotal || 0), 0) * 100) / 100;
         const efIngresado = Math.max(0, parseFloat(splitEfectivo) || 0);
         const otIngresado = Math.max(0, parseFloat(splitOtros) || 0);
         const fiIngresado = Math.max(0, parseFloat(splitFiado) || 0);
@@ -351,6 +364,8 @@ export default function Ventas({ session, quickPayKey = 'F12' }: VentasProps) {
         const vuelto = Math.max(0, Math.round((suma - total) * 100) / 100);
         const efNeto = Math.max(0, Math.round((efIngresado - vuelto) * 100) / 100);
 
+        isSubmittingRef.current = true;
+        setIsSubmitting(true);
         try {
             await finalizeSale(
                 total,
@@ -362,6 +377,9 @@ export default function Ventas({ session, quickPayKey = 'F12' }: VentasProps) {
         } catch (error) {
             console.error('Error al completar pago combinado:', error);
             MySwal.fire('Error', 'Hubo un error al procesar el pago combinado.', 'error');
+        } finally {
+            isSubmittingRef.current = false;
+            setIsSubmitting(false);
         }
     };
 
@@ -652,7 +670,7 @@ export default function Ventas({ session, quickPayKey = 'F12' }: VentasProps) {
                     )}
                 </div>
                 
-                <div className="data-table-container" style={{ flex: 1, overflowY: 'auto', display: 'flex', flexDirection: 'column' }}>
+                <div className="data-table-container ventas-cart-panel" style={{ flex: 1, minHeight: '180px', overflowY: 'auto', display: 'flex', flexDirection: 'column' }}>
                     {cart.length === 0 ? (
                         <div style={{ padding: '60px', textAlign: 'center', color: 'var(--text-secondary)', margin: 'auto' }}>
                             <ShoppingCart size={80} style={{ marginBottom: '20px', opacity: 0.1, display: 'block', margin: '0 auto 20px' }} />
@@ -734,8 +752,8 @@ export default function Ventas({ session, quickPayKey = 'F12' }: VentasProps) {
                     <button 
                         className="btn" 
                         onClick={() => handleCompleteSale('EFECTIVO')}
-                        disabled={cart.length === 0 || !session}
-                        style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '8px', padding: '15px', backgroundColor: 'var(--bg-card)', border: '1px solid var(--border)', color: 'var(--text-primary)', opacity: (cart.length === 0 || !session) ? 0.5 : 1 }}
+                        disabled={cart.length === 0 || !session || isSubmitting}
+                        style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '8px', padding: '15px', backgroundColor: 'var(--bg-card)', border: '1px solid var(--border)', color: 'var(--text-primary)', opacity: (cart.length === 0 || !session || isSubmitting) ? 0.5 : 1 }}
                     >
                         <Banknote size={24} color="var(--success-light)" />
                         <span>Efectivo</span>
@@ -743,8 +761,8 @@ export default function Ventas({ session, quickPayKey = 'F12' }: VentasProps) {
                     <button 
                         className="btn" 
                         onClick={() => handleCompleteSale('OTROS')}
-                        disabled={cart.length === 0 || !session}
-                        style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '8px', padding: '15px', backgroundColor: 'var(--bg-card)', border: '1px solid var(--border)', color: 'var(--text-primary)', opacity: (cart.length === 0 || !session) ? 0.5 : 1 }}
+                        disabled={cart.length === 0 || !session || isSubmitting}
+                        style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '8px', padding: '15px', backgroundColor: 'var(--bg-card)', border: '1px solid var(--border)', color: 'var(--text-primary)', opacity: (cart.length === 0 || !session || isSubmitting) ? 0.5 : 1 }}
                     >
                         <CreditCard size={24} color="var(--accent)" />
                         <span>Otros</span>
@@ -752,8 +770,8 @@ export default function Ventas({ session, quickPayKey = 'F12' }: VentasProps) {
                     <button 
                         className="btn" 
                         onClick={() => handleCompleteSale('FIADO')}
-                        disabled={cart.length === 0 || !session}
-                        style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '8px', padding: '15px', backgroundColor: 'var(--bg-card)', border: '1px solid var(--border)', color: 'var(--text-primary)', opacity: (cart.length === 0 || !session) ? 0.5 : 1 }}
+                        disabled={cart.length === 0 || !session || isSubmitting}
+                        style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '8px', padding: '15px', backgroundColor: 'var(--bg-card)', border: '1px solid var(--border)', color: 'var(--text-primary)', opacity: (cart.length === 0 || !session || isSubmitting) ? 0.5 : 1 }}
                     >
                         <User size={20} color="var(--warning)" />
                         <span>Fiado</span>
@@ -761,8 +779,8 @@ export default function Ventas({ session, quickPayKey = 'F12' }: VentasProps) {
                     <button 
                         className="btn" 
                         onClick={openSplitPayment}
-                        disabled={cart.length === 0 || !session}
-                        style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '8px', padding: '15px', backgroundColor: 'var(--bg-card)', border: '1px solid var(--primary)', color: 'var(--primary-light)', opacity: (cart.length === 0 || !session) ? 0.5 : 1 }}
+                        disabled={cart.length === 0 || !session || isSubmitting}
+                        style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '8px', padding: '15px', backgroundColor: 'var(--bg-card)', border: '1px solid var(--primary)', color: 'var(--primary-light)', opacity: (cart.length === 0 || !session || isSubmitting) ? 0.5 : 1 }}
                     >
                         <Layers size={20} color="var(--primary-light)" />
                         <span>Combinado</span>
@@ -789,6 +807,7 @@ export default function Ventas({ session, quickPayKey = 'F12' }: VentasProps) {
                         <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
                             <button 
                                 onClick={() => handleCompleteSale('EFECTIVO')}
+                                disabled={cart.length === 0 || isSubmitting}
                                 className="payment-btn payment-btn-efectivo"
                             >
                                 <div style={{ display: 'flex', alignItems: 'center', gap: '15px' }}>
@@ -800,6 +819,7 @@ export default function Ventas({ session, quickPayKey = 'F12' }: VentasProps) {
 
                             <button 
                                 onClick={() => handleCompleteSale('OTROS')}
+                                disabled={cart.length === 0 || isSubmitting}
                                 className="payment-btn payment-btn-otros"
                             >
                                 <div style={{ display: 'flex', alignItems: 'center', gap: '15px' }}>
@@ -811,7 +831,7 @@ export default function Ventas({ session, quickPayKey = 'F12' }: VentasProps) {
 
                             <button 
                                 onClick={() => handleCompleteSale('FIADO')}
-                                disabled={cart.length === 0}
+                                disabled={cart.length === 0 || isSubmitting}
                                 className={selectedClient ? "payment-btn payment-btn-fiado" : "payment-btn payment-btn-fiado-inactive"}
                             >
                                 <div style={{ display: 'flex', alignItems: 'center', gap: '15px' }}>
@@ -823,7 +843,7 @@ export default function Ventas({ session, quickPayKey = 'F12' }: VentasProps) {
 
                             <button 
                                 onClick={openSplitPayment}
-                                disabled={cart.length === 0}
+                                disabled={cart.length === 0 || isSubmitting}
                                 className="payment-btn"
                                 style={{ border: '1px solid var(--primary)', backgroundColor: 'rgba(45, 122, 95, 0.12)' }}
                             >
@@ -1128,11 +1148,11 @@ export default function Ventas({ session, quickPayKey = 'F12' }: VentasProps) {
                                     </button>
                                     <button
                                         type="submit"
-                                        disabled={diff < 0 || (ot + fi > total) || needsClient}
+                                        disabled={diff < 0 || (ot + fi > total) || needsClient || isSubmitting}
                                         className="btn btn-primary"
-                                        style={{ flex: 1.5, padding: '12px', borderRadius: '12px', fontSize: '1rem', fontWeight: 700, opacity: (diff < 0 || (ot + fi > total) || needsClient) ? 0.5 : 1 }}
+                                        style={{ flex: 1.5, padding: '12px', borderRadius: '12px', fontSize: '1rem', fontWeight: 700, opacity: (diff < 0 || (ot + fi > total) || needsClient || isSubmitting) ? 0.5 : 1 }}
                                     >
-                                        Confirmar Cobro
+                                        {isSubmitting ? 'Procesando...' : 'Confirmar Cobro'}
                                     </button>
                                 </div>
                             </form>

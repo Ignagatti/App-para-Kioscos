@@ -11,7 +11,7 @@ interface ClientesProps {
     session: SessionStatus | null;
 }
 
-export default function Clientes({ session: _session }: ClientesProps) {
+export default function Clientes({ session }: ClientesProps) {
     const [clients, setClients] = useState<Client[]>([]);
     const [loading, setLoading] = useState(true);
     const [searchQuery, setSearchQuery] = useState('');
@@ -88,6 +88,16 @@ export default function Clientes({ session: _session }: ClientesProps) {
 
     const handlePayment = async (e: React.FormEvent) => {
         e.preventDefault();
+        if (!session) {
+            MySwal.fire({
+                icon: 'warning',
+                title: 'Caja cerrada',
+                text: 'Debés abrir la caja antes de cobrar un fiado para que el dinero quede registrado.',
+                background: 'var(--bg-card)',
+                color: 'var(--text-primary)'
+            });
+            return;
+        }
         const amount = Number(paymentAmount);
         if (!selectedClient || paymentAmount === '' || !Number.isFinite(amount) || amount <= 0) {
             MySwal.fire('Atención', 'Ingresa un monto válido mayor a cero.', 'warning');
@@ -98,7 +108,7 @@ export default function Clientes({ session: _session }: ClientesProps) {
             return;
         }
         try {
-            // payClientDebt ya registra el movimiento de caja si hay sesión abierta
+            // payClientDebt registra el movimiento de caja en la sesión abierta de forma atómica
             await window.api.db.payClientDebt({ clientId: selectedClient.id, amount, metodoPago: paymentMethod });
             setIsPaymentModalOpen(false);
             setPaymentAmount('');
@@ -113,9 +123,18 @@ export default function Clientes({ session: _session }: ClientesProps) {
                 background: 'var(--bg-card)',
                 color: 'var(--text-primary)'
             });
-        } catch (error) {
+        } catch (error: any) {
             console.error("Error paying debt:", error);
-            MySwal.fire('Error', 'Error al registrar pago.', 'error');
+            const msg = typeof error?.message === 'string'
+                ? error.message.replace(/^Error invoking remote method '[^']+':\s*(Error:\s*)?/i, '')
+                : 'Error al registrar pago.';
+            MySwal.fire({
+                icon: 'error',
+                title: 'No se pudo registrar el pago',
+                text: msg,
+                background: 'var(--bg-card)',
+                color: 'var(--text-primary)'
+            });
         }
     };
 
@@ -285,22 +304,27 @@ export default function Clientes({ session: _session }: ClientesProps) {
                 <div style={{ position: 'fixed', top: 0, left: 0, right: 0, bottom: 0, backgroundColor: 'rgba(0,0,0,0.7)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 1000 }}>
                     <div style={{ backgroundColor: 'var(--bg-card)', padding: '30px', borderRadius: '16px', width: '400px', border: '1px solid var(--border)', boxShadow: '0 20px 25px -5px rgba(0, 0, 0, 0.5)' }}>
                         <h3 style={{ marginTop: 0, marginBottom: '20px', fontSize: '1.5rem', fontWeight: 600 }}>Registrar Pago</h3>
+                        {!session && (
+                            <div role="alert" style={{ padding: '12px', marginBottom: '16px', backgroundColor: 'rgba(196, 77, 77, 0.14)', border: '1px solid var(--danger-light)', borderRadius: '8px', color: 'var(--danger-light)', fontSize: '0.88rem' }}>
+                                La caja está cerrada. Abrí la caja antes de cobrar un fiado para que el dinero quede registrado.
+                            </div>
+                        )}
                         <p style={{ marginBottom: '20px', color: 'var(--text-secondary)' }}>Cliente: <strong style={{ color: 'var(--text-primary)' }}>{selectedClient.nombre}</strong><br/>Deuda actual: <strong style={{ color: 'var(--danger-light)' }}>${(selectedClient.saldo || 0).toLocaleString()}</strong></p>
                         <form onSubmit={handlePayment} style={{ display: 'flex', flexDirection: 'column', gap: '15px' }}>
                             <div>
                                 <label style={{ display: 'block', marginBottom: '5px', fontSize: '0.875rem', color: 'var(--text-secondary)' }}>Monto a pagar ($) *</label>
-                                <input type="number" step="0.01" min="0.01" max={selectedClient.saldo || 0} required value={paymentAmount} onKeyDown={blockInvalidNumberKeys} onChange={e => { const clean = sanitizePositiveNumber(e.target.value); setPaymentAmount(clean ? Number(clean) : ''); }} style={{ width: '100%', padding: '10px', backgroundColor: 'var(--bg-main)', border: '1px solid var(--border)', borderRadius: '8px', color: 'var(--text-primary)', boxSizing: 'border-box' }} />
+                                <input type="number" step="0.01" min="0.01" max={selectedClient.saldo || 0} required disabled={!session} value={paymentAmount} onKeyDown={blockInvalidNumberKeys} onChange={e => { const clean = sanitizePositiveNumber(e.target.value); setPaymentAmount(clean ? Number(clean) : ''); }} style={{ width: '100%', padding: '10px', backgroundColor: 'var(--bg-main)', border: '1px solid var(--border)', borderRadius: '8px', color: 'var(--text-primary)', boxSizing: 'border-box' }} />
                             </div>
                             <div>
                                 <label style={{ display: 'block', marginBottom: '5px', fontSize: '0.875rem', color: 'var(--text-secondary)' }}>Método de pago</label>
-                                <select value={paymentMethod} onChange={e => setPaymentMethod(e.target.value as 'EFECTIVO' | 'OTROS')} style={{ width: '100%', padding: '10px', backgroundColor: 'var(--bg-main)', border: '1px solid var(--border)', borderRadius: '8px', color: 'var(--text-primary)', boxSizing: 'border-box' }}>
+                                <select disabled={!session} value={paymentMethod} onChange={e => setPaymentMethod(e.target.value as 'EFECTIVO' | 'OTROS')} style={{ width: '100%', padding: '10px', backgroundColor: 'var(--bg-main)', border: '1px solid var(--border)', borderRadius: '8px', color: 'var(--text-primary)', boxSizing: 'border-box' }}>
                                     <option value="EFECTIVO">Efectivo</option>
                                     <option value="OTROS">Otros (transferencia, tarjeta)</option>
                                 </select>
                             </div>
                             <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '10px', marginTop: '20px' }}>
                                 <button type="button" className="btn" onClick={() => setIsPaymentModalOpen(false)} style={{ backgroundColor: 'transparent', border: '1px solid var(--border)', color: 'var(--text-primary)' }}>Cancelar</button>
-                                <button type="submit" className="btn btn-primary" style={{ backgroundColor: 'var(--primary)' }}>Confirmar Pago</button>
+                                <button type="submit" disabled={!session} className="btn btn-primary" style={{ backgroundColor: 'var(--primary)', opacity: !session ? 0.5 : 1 }}>Confirmar Pago</button>
                             </div>
                         </form>
                     </div>

@@ -75,7 +75,7 @@ describe('Clientes component', () => {
         const client = { id: 1, nombre: 'Pedro', telefono: '', saldo: 500 };
         (window.api.db.getClients as any).mockResolvedValue([client]);
 
-        render(<Clientes session={null} />);
+        render(<Clientes session={mockSession} />);
         await waitFor(() => screen.getByText('Pedro'));
 
         fireEvent.click(screen.getByTitle('Registrar Pago'));
@@ -160,7 +160,7 @@ describe('Clientes component', () => {
         expect(window.api.db.addMovimiento).not.toHaveBeenCalled();
     });
 
-    it('does NOT call addMovimiento when session is null (caja cerrada)', async () => {
+    it('blocks payment and shows warning when session is null (caja cerrada)', async () => {
         const client = { id: 1, nombre: 'Laura', telefono: '', saldo: 300 };
         (window.api.db.getClients as any).mockResolvedValue([client]);
         mockFire.mockResolvedValue({ isConfirmed: true });
@@ -171,13 +171,18 @@ describe('Clientes component', () => {
         fireEvent.click(screen.getByTitle('Registrar Pago'));
         await waitFor(() => screen.getByRole('heading', { name: 'Registrar Pago' }));
 
-        const input = screen.getByRole('spinbutton');
-        fireEvent.change(input, { target: { value: '300' } });
-        fireEvent.submit(input.closest('form')!);
+        expect(screen.getByRole('alert')).toHaveTextContent(/caja está cerrada/i);
+        const submitBtn = screen.getByRole('button', { name: /Confirmar Pago/i });
+        expect(submitBtn).toBeDisabled();
+
+        const form = submitBtn.closest('form')!;
+        fireEvent.submit(form);
 
         await waitFor(() => {
-            expect(window.api.db.payClientDebt).toHaveBeenCalled();
+            expect(mockFire).toHaveBeenCalledWith(
+                expect.objectContaining({ title: 'Caja cerrada' })
+            );
         });
-        expect(window.api.db.addMovimiento).not.toHaveBeenCalled();
+        expect(window.api.db.payClientDebt).not.toHaveBeenCalled();
     });
 });

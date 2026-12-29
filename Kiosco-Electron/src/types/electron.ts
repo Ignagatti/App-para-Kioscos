@@ -12,6 +12,12 @@ export interface Product {
     proveedores?: string;
 }
 
+export interface CartItem extends Product {
+    cantidad: number;
+    subtotal: number;
+    cartId?: number;
+}
+
 export interface Category {
     id: number;
     nombre: string;
@@ -280,6 +286,11 @@ export interface ElectronAPI {
             metodoPago: StatsMetodoPago[];
             bajoStock: ProductoBajoStock[];
         }) => Promise<{ ok: boolean; canceled?: boolean; filePath?: string; error?: string }>;
+    };
+    backup?: {
+        getInfo: () => Promise<{ folder: string; lastBackup: string | null; count: number }>;
+        exportBackup: () => Promise<{ canceled: boolean; filePath?: string; size?: number }>;
+        openFolder: () => Promise<{ success: boolean }>;
     };
 }
 

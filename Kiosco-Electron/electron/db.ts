@@ -14,6 +14,67 @@ export const db = new Database(dbPath);
 db.pragma('journal_mode = WAL');
 db.pragma('foreign_keys = ON');
 
+export function getBackupDir(): string {
+    const dir = path.join(dbDir, 'backups');
+    if (!fs.existsSync(dir)) {
+        fs.mkdirSync(dir, { recursive: true });
+    }
+    return dir;
+}
+
+export async function exportDatabaseBackup(destPath: string): Promise<{ filePath: string; size: number }> {
+    const targetDir = path.dirname(destPath);
+    if (!fs.existsSync(targetDir)) {
+        fs.mkdirSync(targetDir, { recursive: true });
+    }
+    await db.backup(destPath);
+    const stat = fs.statSync(destPath);
+    return { filePath: destPath, size: stat.size };
+}
+
+export async function createAutoDailyBackup(): Promise<string | null> {
+    try {
+        const backupDir = getBackupDir();
+        const nowAR = new Date(Date.now() - 3 * 60 * 60 * 1000);
+        const dateStr = nowAR.toISOString().slice(0, 10);
+        const fileName = `kiosco_backup_${dateStr}.db`;
+        const destPath = path.join(backupDir, fileName);
+
+        if (!fs.existsSync(destPath)) {
+            await db.backup(destPath);
+            // Mantener los últimos 7 respaldos diarios
+            const files = fs.readdirSync(backupDir)
+                .filter(f => /^kiosco_backup_\d{4}-\d{2}-\d{2}\.db$/.test(f))
+                .sort()
+                .reverse();
+            for (const old of files.slice(7)) {
+                try { fs.unlinkSync(path.join(backupDir, old)); } catch { /* ignore */ }
+            }
+        }
+        return destPath;
+    } catch (e) {
+        console.error('Error creando respaldo automático:', e);
+        return null;
+    }
+}
+
+export function getBackupInfo(): { folder: string; lastBackup: string | null; count: number } {
+    const folder = getBackupDir();
+    try {
+        const files = fs.readdirSync(folder)
+            .filter(f => f.endsWith('.db'))
+            .sort()
+            .reverse();
+        return {
+            folder,
+            lastBackup: files[0] || null,
+            count: files.length,
+        };
+    } catch {
+        return { folder, lastBackup: null, count: 0 };
+    }
+}
+
 export function initDb() {
     db.exec(`
         -- 1. Categorías
@@ -180,46 +241,53 @@ export const dbService = {
     },
 
     saveProduct: (p: any) => {
-        if (p.id) {
-            db.prepare(`
-                UPDATE productos 
-                SET codigo_barras=?, nombre=?, precio=?, precio_costo=?, stock=?, categoria_id=?, es_por_kilo=?, precio_por_kilo=?, marca=?, imagen_url=?, descripcion=?, fuente_datos=? 
-                WHERE id=?
-            `).run(
-                p.codigo_barras, 
-                p.nombre, 
-                p.precio, 
-                p.precio_costo, 
-                p.stock, 
-                p.categoria_id, 
-                p.es_por_kilo, 
-                p.precio_por_kilo, 
-                p.marca || null, 
-                p.imagen_url || null, 
-                p.descripcion || null, 
-                p.fuente_datos || null, 
-                p.id
-            );
-            return { id: p.id, updated: true };
-        } else {
-            const res = db.prepare(`
-                INSERT INTO productos (codigo_barras, nombre, precio, precio_costo, stock, categoria_id, es_por_kilo, precio_por_kilo, marca, imagen_url, descripcion, fuente_datos) 
-                VALUES (?,?,?,?,?,?,?,?,?,?,?,?)
-            `).run(
-                p.codigo_barras, 
-                p.nombre, 
-                p.precio, 
-                p.precio_costo, 
-                p.stock, 
-                p.categoria_id, 
-                p.es_por_kilo, 
-                p.precio_por_kilo, 
-                p.marca || null, 
-                p.imagen_url || null, 
-                p.descripcion || null, 
-                p.fuente_datos || null
-            );
-            return { id: Number(res.lastInsertRowid), updated: false };
+        try {
+            if (p.id) {
+                db.prepare(`
+                    UPDATE productos 
+                    SET codigo_barras=?, nombre=?, precio=?, precio_costo=?, stock=?, categoria_id=?, es_por_kilo=?, precio_por_kilo=?, marca=?, imagen_url=?, descripcion=?, fuente_datos=? 
+                    WHERE id=?
+                `).run(
+                    p.codigo_barras, 
+                    p.nombre, 
+                    p.precio, 
+                    p.precio_costo, 
+                    p.stock, 
+                    p.categoria_id, 
+                    p.es_por_kilo, 
+                    p.precio_por_kilo, 
+                    p.marca || null, 
+                    p.imagen_url || null, 
+                    p.descripcion || null, 
+                    p.fuente_datos || null, 
+                    p.id
+                );
+                return { id: p.id, updated: true };
+            } else {
+                const res = db.prepare(`
+                    INSERT INTO productos (codigo_barras, nombre, precio, precio_costo, stock, categoria_id, es_por_kilo, precio_por_kilo, marca, imagen_url, descripcion, fuente_datos) 
+                    VALUES (?,?,?,?,?,?,?,?,?,?,?,?)
+                `).run(
+                    p.codigo_barras, 
+                    p.nombre, 
+                    p.precio, 
+                    p.precio_costo, 
+                    p.stock, 
+                    p.categoria_id, 
+                    p.es_por_kilo, 
+                    p.precio_por_kilo, 
+                    p.marca || null, 
+                    p.imagen_url || null, 
+                    p.descripcion || null, 
+                    p.fuente_datos || null
+                );
+                return { id: Number(res.lastInsertRowid), updated: false };
+            }
+        } catch (err: any) {
+            if (typeof err?.message === 'string' && err.message.includes('UNIQUE constraint failed: productos.codigo_barras')) {
+                throw new Error(`Ya existe un producto con el código de barras "${p.codigo_barras}".`);
+            }
+            throw err;
         }
     },
 
@@ -453,13 +521,14 @@ export const dbService = {
     addClientDebt: (id: number, amount: number) => db.prepare('UPDATE clientes SET saldo = saldo + ? WHERE id = ?').run(amount, id),
     payClientDebt: (id: number, a: number, metodoPago: string = 'EFECTIVO') => {
         const txn = db.transaction(() => {
+            const openSession = db.prepare("SELECT id FROM sesiones_caja WHERE estado = 'ABIERTA' ORDER BY id DESC LIMIT 1").get() as { id: number } | undefined;
+            if (!openSession) {
+                throw new Error('Debés abrir la caja antes de cobrar un fiado para que el dinero quede registrado.');
+            }
             db.prepare('UPDATE clientes SET saldo = MAX(0, saldo - ?) WHERE id = ?').run(a, id);
             const client = db.prepare('SELECT nombre FROM clientes WHERE id = ?').get(id) as { nombre: string } | undefined;
-            const openSession = db.prepare("SELECT id FROM sesiones_caja WHERE estado = 'ABIERTA' ORDER BY id DESC LIMIT 1").get() as { id: number } | undefined;
-            if (openSession) {
-                db.prepare("INSERT INTO movimientos_caja (tipo, categoria, monto, descripcion, sesion_id, metodo_pago, fecha) VALUES (?,?,?,?,?,?,datetime('now','-3 hours'))")
-                    .run('ENTRADA', 'Cobro Fiado', a, `Pago de deuda: ${client?.nombre || 'Cliente'}`, openSession.id, (metodoPago || 'EFECTIVO').toUpperCase());
-            }
+            db.prepare("INSERT INTO movimientos_caja (tipo, categoria, monto, descripcion, sesion_id, metodo_pago, fecha) VALUES (?,?,?,?,?,?,datetime('now','-3 hours'))")
+                .run('ENTRADA', 'Cobro Fiado', a, `Pago de deuda: ${client?.nombre || 'Cliente'}`, openSession.id, (metodoPago || 'EFECTIVO').toUpperCase());
         });
         return txn();
     },
@@ -475,7 +544,29 @@ export const dbService = {
     },
 
     // ── Movimientos ──
-    addMovimiento: (t: string, c: string, m: number, d: string, sid: number, p: string) => db.prepare("INSERT INTO movimientos_caja (tipo, categoria, monto, descripcion, sesion_id, metodo_pago, fecha) VALUES (?,?,?,?,?,?,datetime('now','-3 hours'))").run(t, c, m, d, sid, p),
+    addMovimiento: (t: string, c: string, m: number, d: string, sid: number, p: string) => {
+        const tipoUpper = (t || '').toUpperCase();
+        const metodoUpper = (p || 'EFECTIVO').toUpperCase();
+        if (!Number.isFinite(m) || m <= 0) {
+            throw new Error('El monto del movimiento debe ser mayor a cero.');
+        }
+        const txn = db.transaction(() => {
+            const sesionAbierta = db.prepare("SELECT id FROM sesiones_caja WHERE id = ? AND estado = 'ABIERTA'").get(sid);
+            if (!sesionAbierta) {
+                throw new Error('La sesión de caja no está abierta.');
+            }
+            if (tipoUpper === 'SALIDA') {
+                const actual = dbService.getCajaActual(sid);
+                const disponible = metodoUpper === 'OTROS' ? actual.otros : actual.efectivo;
+                if (m > disponible + 0.001) {
+                    const label = metodoUpper === 'OTROS' ? 'otros medios' : 'efectivo';
+                    throw new Error(`No hay suficiente saldo en ${label} para retirar $${m.toLocaleString()} (disponible: $${Math.max(0, disponible).toLocaleString()}).`);
+                }
+            }
+            return db.prepare("INSERT INTO movimientos_caja (tipo, categoria, monto, descripcion, sesion_id, metodo_pago, fecha) VALUES (?,?,?,?,?,?,datetime('now','-3 hours'))").run(tipoUpper, c, m, d, sid, metodoUpper);
+        });
+        return txn();
+    },
     
     getMovimientos: (sid: number) => {
         return db.prepare(`

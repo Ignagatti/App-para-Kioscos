@@ -60,11 +60,17 @@ interface LicensePayload {
 let cachedHwid: string | null = null;
 
 function getServerUrl(): string {
-    return (process.env.KIOSCO_LICENSE_URL || DEFAULT_SERVER_URL).replace(/\/+$/, '');
+    const raw = !app.isPackaged && process.env.KIOSCO_LICENSE_URL
+        ? process.env.KIOSCO_LICENSE_URL
+        : DEFAULT_SERVER_URL;
+    return raw.replace(/\/+$/, '');
 }
 
 function getPublicKeyPem(): string {
-    return (process.env.KIOSCO_LICENSE_PUBLIC_KEY || DEFAULT_PUBLIC_KEY_PEM).trim();
+    const raw = !app.isPackaged && process.env.KIOSCO_LICENSE_PUBLIC_KEY
+        ? process.env.KIOSCO_LICENSE_PUBLIC_KEY
+        : DEFAULT_PUBLIC_KEY_PEM;
+    return raw.trim();
 }
 
 function isConfigured(): boolean {

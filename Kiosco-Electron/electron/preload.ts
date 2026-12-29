@@ -64,4 +64,9 @@ contextBridge.exposeInMainWorld('api', {
         exportSession: (data: any) => ipcRenderer.invoke('pdf:exportSession', data),
         exportStats: (data: any) => ipcRenderer.invoke('pdf:exportStats', data),
     },
+    backup: {
+        getInfo: () => ipcRenderer.invoke('backup:getInfo'),
+        exportBackup: () => ipcRenderer.invoke('backup:export'),
+        openFolder: () => ipcRenderer.invoke('backup:openFolder'),
+    },
 });

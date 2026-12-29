@@ -13,7 +13,7 @@ import {
   TrendingUp,
   AlertTriangle,
 } from 'lucide-react';
-import type { SessionStatus, LicenseStatus } from './types/electron';
+import type { SessionStatus, LicenseStatus, CartItem } from './types/electron';
 import { useShortcuts } from './hooks/useShortcuts';
 
 // Components
@@ -30,6 +30,8 @@ import LicenseGate from './components/LicenseGate';
 function App() {
   const [activeTab, setActiveTab] = useState('venta');
   const [session, setSession] = useState<SessionStatus | null>(null);
+  const [cart, setCart] = useState<CartItem[]>([]);
+  const [selectedClient, setSelectedClient] = useState<number | null>(null);
   const [theme, setTheme] = useState<'dark' | 'light'>('dark');
   const [licenseStatus, setLicenseStatus] = useState<LicenseStatus | null>(null);
   const [checkingLicense, setCheckingLicense] = useState(false);
@@ -216,7 +218,7 @@ function App() {
         </header>
 
         <div style={{ flex: 1, minHeight: 0, overflow: 'hidden', display: 'flex', flexDirection: 'column' }}>
-            {activeTab === 'venta'         && <Ventas session={session} quickPayKey={shortcuts.pagarEfectivo} />}
+            {activeTab === 'venta'         && <Ventas session={session} quickPayKey={shortcuts.pagarEfectivo} cart={cart} setCart={setCart} selectedClient={selectedClient} setSelectedClient={setSelectedClient} />}
             {activeTab === 'inventario'    && <Inventario />}
             {activeTab === 'caja'          && <Caja session={session} onSessionChange={setSession} />}
             {activeTab === 'clientes'      && <Clientes session={session} />}

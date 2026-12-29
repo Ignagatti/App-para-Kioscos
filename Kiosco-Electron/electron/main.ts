@@ -1,6 +1,6 @@
-import { app, BrowserWindow, ipcMain } from 'electron';
+import { app, BrowserWindow, ipcMain, dialog, shell } from 'electron';
 import path from 'path';
-import { dbService, initDb, db } from './db';
+import { dbService, initDb, db, createAutoDailyBackup, exportDatabaseBackup, getBackupDir, getBackupInfo } from './db';
 import { evaluateLocalLicense, activateLicense, refreshLicenseFromServer, getMachineHwid, importOfflineLicenseFile } from './license';
 import { exportSessionReportPdf, exportStatsReportPdf } from './pdfReport';
 import https from 'https';
@@ -92,6 +92,7 @@ app.whenReady().then(() => {
     }
     
     initDb();
+    createAutoDailyBackup().catch(() => {});
     
     // Loguear tablas existentes para depuración
     try {
@@ -221,3 +222,22 @@ ipcMain.handle('license:importOffline', () => importOfflineLicenseFile());
 // ── Exportación PDF Formal A4 ──
 ipcMain.handle('pdf:exportSession', (_, data) => exportSessionReportPdf(data.session, data.fullDetail));
 ipcMain.handle('pdf:exportStats', (_, data) => exportStatsReportPdf(data));
+
+// ── Copias de Seguridad (Backup SQLite) ──
+ipcMain.handle('backup:getInfo', () => getBackupInfo());
+ipcMain.handle('backup:openFolder', async () => {
+    await shell.openPath(getBackupDir());
+    return { success: true };
+});
+ipcMain.handle('backup:export', async () => {
+    const nowAR = new Date(Date.now() - 3 * 60 * 60 * 1000);
+    const defaultName = `KioscoGo_Respaldo_${nowAR.toISOString().slice(0, 10)}.db`;
+    const { canceled, filePath } = await dialog.showSaveDialog({
+        title: 'Guardar copia de seguridad de Kiosco Go',
+        defaultPath: path.join(app.getPath('documents'), defaultName),
+        filters: [{ name: 'Base de datos SQLite (*.db)', extensions: ['db'] }],
+    });
+    if (canceled || !filePath) return { canceled: true };
+    const result = await exportDatabaseBackup(filePath);
+    return { canceled: false, ...result };
+});

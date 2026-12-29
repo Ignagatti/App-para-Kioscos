@@ -418,6 +418,13 @@ body.light .payment-badge {
     flex-direction: column;
     overflow-y: auto;
   }
+  .ventas-layout > div:first-child {
+    flex: 0 0 auto !important;
+  }
+  .ventas-cart-panel {
+    min-height: 220px !important;
+    max-height: 360px;
+  }
   .ventas-sidebar {
     width: 100%;
     overflow-y: visible;

@@ -179,16 +179,31 @@ export default function Caja({ session, onSessionChange }: CajaProps) {
     const handleAddMovement = async (e: React.FormEvent) => {
         e.preventDefault();
         if (!session) return;
-        if (movMonto === '' || movMonto <= 0 || !movCategoria) {
+        const montoNum = Number(movMonto);
+        if (movMonto === '' || !Number.isFinite(montoNum) || montoNum <= 0 || !movCategoria) {
             MySwal.fire('Faltan datos', 'Completa los campos obligatorios.', 'warning');
             return;
+        }
+        if (movTipo === 'SALIDA') {
+            const disponible = movMetodo === 'OTROS' ? cajaTotal.otros : cajaTotal.efectivo;
+            if (montoNum > disponible + 0.001) {
+                const label = movMetodo === 'OTROS' ? 'otros medios' : 'efectivo';
+                MySwal.fire({
+                    icon: 'warning',
+                    title: 'Saldo insuficiente',
+                    text: `No podés retirar $${montoNum.toLocaleString()} en ${label} porque solo hay $${Math.max(0, disponible).toLocaleString()} disponibles.`,
+                    background: 'var(--bg-card)',
+                    color: 'var(--text-primary)'
+                });
+                return;
+            }
         }
 
         try {
             await window.api.db.addMovimiento({
                 tipo: movTipo,
                 categoria: movCategoria,
-                monto: Number(movMonto),
+                monto: montoNum,
                 descripcion: movDesc,
                 sesionId: session.id,
                 metodoPago: movMetodo
@@ -198,6 +213,7 @@ export default function Caja({ session, onSessionChange }: CajaProps) {
             setMovMonto('');
             setMovDesc('');
             loadMovimientos(session.id);
+            loadCajaTotal(session.id);
             MySwal.fire({
                 icon: 'success',
                 title: 'Movimiento registrado',
@@ -206,9 +222,18 @@ export default function Caja({ session, onSessionChange }: CajaProps) {
                 background: 'var(--bg-card)',
                 color: 'var(--text-primary)'
             });
-        } catch (error) {
+        } catch (error: any) {
             console.error("Error adding movement:", error);
-            MySwal.fire('Error', 'Error al registrar movimiento.', 'error');
+            const msg = typeof error?.message === 'string'
+                ? error.message.replace(/^Error invoking remote method '[^']+':\s*(Error:\s*)?/i, '')
+                : 'Error al registrar movimiento.';
+            MySwal.fire({
+                icon: 'error',
+                title: 'No se pudo registrar',
+                text: msg,
+                background: 'var(--bg-card)',
+                color: 'var(--text-primary)'
+            });
         }
     };
 
